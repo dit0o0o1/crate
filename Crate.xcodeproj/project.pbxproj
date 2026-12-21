@@ -1,0 +1,430 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1ED82631B15F19C7A95C60D9 /* CrateApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 544FDFD7B4C8F44A9CB3960B /* CrateApp.swift */; };
+		64AA161218CD7A6B83008018 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B652BA5CBAF8ED988FB5CEEB /* RootTabView.swift */; };
+		D1A194BADED6F4F3D59FD86B /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3453E357DE58F9E9EF008C14 /* Theme.swift */; };
+		D1C5B51D257E9B56D1443861 /* EditorialComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 626D464C58B3BF9DCB6A2D69 /* EditorialComponents.swift */; };
+		D9A512739B1DA52463E23BA7 /* CoverArtworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F27ED4ED50AEB01C6F7E63 /* CoverArtworkView.swift */; };
+		0B10C1447347A5D6E4942C52 /* LibraryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E14DC8F958334E0F3226A35 /* LibraryModels.swift */; };
+		A1042F39917A6E000FC90917 /* SpotifyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67411525907B2F14F39D81F6 /* SpotifyService.swift */; };
+		DDCE1BAB29FD37EF78FFA927 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C19923BBD417E820218CB03 /* LibraryStore.swift */; };
+		B3C4609F80E8457BA40E60F8 /* LibraryHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 038D1F881C7775C37DFFCED8 /* LibraryHomeView.swift */; };
+		C98558D92C792A9787DE28CD /* AllAlbumsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A7B45ABB5FE786052370C9 /* AllAlbumsView.swift */; };
+		E29E05E89463E72384CD7609 /* AlbumDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEA34AB35948001A44A18880 /* AlbumDetailView.swift */; };
+		E83F9D9C97AB531B3F63AB25 /* ArtistCardSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F650F57340448F0546DC045 /* ArtistCardSheet.swift */; };
+		DE37A9DC29CF55EA376CC4D3 /* SongCardSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9C829B7C7D495BD8529F663 /* SongCardSheet.swift */; };
+		D476B9868B8D330DE60C5190 /* ShelvesTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F83E781BD41FCA560A1C36C /* ShelvesTabView.swift */; };
+		BC5FD2D6908B4A663DAF7CEA /* SearchTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E5D4F21DE0D8A089C0CFB5 /* SearchTabView.swift */; };
+		33C646966306692595E5C711 /* AddToCrateSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E44CBDB08C590A21445146 /* AddToCrateSheet.swift */; };
+		81D628237238BA079DC781E6 /* ProfileTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC3144E6C5494BF1655CEF31 /* ProfileTabView.swift */; };
+		78F3E37FE6D8775EE94BC0B2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 23FD7E6FE3567C5313A87C3F /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		911C15A31B439EFC8660C510 /* Crate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Crate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		544FDFD7B4C8F44A9CB3960B /* CrateApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrateApp.swift; sourceTree = "<group>"; };
+		B652BA5CBAF8ED988FB5CEEB /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
+		3453E357DE58F9E9EF008C14 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		626D464C58B3BF9DCB6A2D69 /* EditorialComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorialComponents.swift; sourceTree = "<group>"; };
+		65F27ED4ED50AEB01C6F7E63 /* CoverArtworkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArtworkView.swift; sourceTree = "<group>"; };
+		6E14DC8F958334E0F3226A35 /* LibraryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModels.swift; sourceTree = "<group>"; };
+		67411525907B2F14F39D81F6 /* SpotifyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyService.swift; sourceTree = "<group>"; };
+		6C19923BBD417E820218CB03 /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
+		038D1F881C7775C37DFFCED8 /* LibraryHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryHomeView.swift; sourceTree = "<group>"; };
+		12A7B45ABB5FE786052370C9 /* AllAlbumsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AllAlbumsView.swift; sourceTree = "<group>"; };
+		EEA34AB35948001A44A18880 /* AlbumDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumDetailView.swift; sourceTree = "<group>"; };
+		9F650F57340448F0546DC045 /* ArtistCardSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtistCardSheet.swift; sourceTree = "<group>"; };
+		C9C829B7C7D495BD8529F663 /* SongCardSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCardSheet.swift; sourceTree = "<group>"; };
+		8F83E781BD41FCA560A1C36C /* ShelvesTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelvesTabView.swift; sourceTree = "<group>"; };
+		11E5D4F21DE0D8A089C0CFB5 /* SearchTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchTabView.swift; sourceTree = "<group>"; };
+		F1E44CBDB08C590A21445146 /* AddToCrateSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddToCrateSheet.swift; sourceTree = "<group>"; };
+		EC3144E6C5494BF1655CEF31 /* ProfileTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileTabView.swift; sourceTree = "<group>"; };
+		23FD7E6FE3567C5313A87C3F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CF5BDB0BEAFE176F9629192A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		ADCF10F76EBF2A74473E9DC4 = {
+			isa = PBXGroup;
+			children = (
+				DAFAB4E97413428A8AE0F2E9 /* Crate */,
+				00C45FD35CB0F9C5F764F070 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		00C45FD35CB0F9C5F764F070 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				911C15A31B439EFC8660C510 /* Crate.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DAFAB4E97413428A8AE0F2E9 /* Crate */ = {
+			isa = PBXGroup;
+			children = (
+				C3FABF218CE4B6C476816656 /* App */,
+				D830756ED673B36B0DF4D717 /* DesignSystem */,
+				F42769905B6491D6FE78B644 /* Models */,
+				D7C71DD2EA6DFC3B072AE661 /* Resources */,
+				88F62D083F78B7BDC18C64FE /* Services */,
+				CEBE586C01397D056BE0413C /* Views */,
+			);
+			path = Crate;
+			sourceTree = "<group>";
+		};
+		C3FABF218CE4B6C476816656 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				544FDFD7B4C8F44A9CB3960B /* CrateApp.swift */,
+				B652BA5CBAF8ED988FB5CEEB /* RootTabView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		D830756ED673B36B0DF4D717 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				3453E357DE58F9E9EF008C14 /* Theme.swift */,
+				626D464C58B3BF9DCB6A2D69 /* EditorialComponents.swift */,
+				65F27ED4ED50AEB01C6F7E63 /* CoverArtworkView.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		F42769905B6491D6FE78B644 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				6E14DC8F958334E0F3226A35 /* LibraryModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		D7C71DD2EA6DFC3B072AE661 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				23FD7E6FE3567C5313A87C3F /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		88F62D083F78B7BDC18C64FE /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				67411525907B2F14F39D81F6 /* SpotifyService.swift */,
+				6C19923BBD417E820218CB03 /* LibraryStore.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		CEBE586C01397D056BE0413C /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				57D3305D3745190EFDE217C4 /* Add */,
+				752D0A99CDA0BAE0352F1C24 /* Album */,
+				02633D6542F3A2B37E5B0150 /* Cards */,
+				B5D1FADE47DE7D824B6CEAF7 /* Library */,
+				66FA15B1F4B4FA5CD03B0670 /* Profile */,
+				DAC2EFB6900B568C34FAF457 /* Search */,
+				6B7E48878953F7C051AEBD58 /* Shelves */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		57D3305D3745190EFDE217C4 /* Add */ = {
+			isa = PBXGroup;
+			children = (
+				F1E44CBDB08C590A21445146 /* AddToCrateSheet.swift */,
+			);
+			path = Add;
+			sourceTree = "<group>";
+		};
+		752D0A99CDA0BAE0352F1C24 /* Album */ = {
+			isa = PBXGroup;
+			children = (
+				EEA34AB35948001A44A18880 /* AlbumDetailView.swift */,
+			);
+			path = Album;
+			sourceTree = "<group>";
+		};
+		02633D6542F3A2B37E5B0150 /* Cards */ = {
+			isa = PBXGroup;
+			children = (
+				9F650F57340448F0546DC045 /* ArtistCardSheet.swift */,
+				C9C829B7C7D495BD8529F663 /* SongCardSheet.swift */,
+			);
+			path = Cards;
+			sourceTree = "<group>";
+		};
+		B5D1FADE47DE7D824B6CEAF7 /* Library */ = {
+			isa = PBXGroup;
+			children = (
+				038D1F881C7775C37DFFCED8 /* LibraryHomeView.swift */,
+				12A7B45ABB5FE786052370C9 /* AllAlbumsView.swift */,
+			);
+			path = Library;
+			sourceTree = "<group>";
+		};
+		66FA15B1F4B4FA5CD03B0670 /* Profile */ = {
+			isa = PBXGroup;
+			children = (
+				EC3144E6C5494BF1655CEF31 /* ProfileTabView.swift */,
+			);
+			path = Profile;
+			sourceTree = "<group>";
+		};
+		DAC2EFB6900B568C34FAF457 /* Search */ = {
+			isa = PBXGroup;
+			children = (
+				11E5D4F21DE0D8A089C0CFB5 /* SearchTabView.swift */,
+			);
+			path = Search;
+			sourceTree = "<group>";
+		};
+		6B7E48878953F7C051AEBD58 /* Shelves */ = {
+			isa = PBXGroup;
+			children = (
+				8F83E781BD41FCA560A1C36C /* ShelvesTabView.swift */,
+			);
+			path = Shelves;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		70FE9974A515A2F45C6C7423 /* Crate */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D28A2B497FA98060CD1B56AC /* Build configuration list for PBXNativeTarget "Crate" */;
+			buildPhases = (
+				1CDF2F71A52B082132B04DFF /* Sources */,
+				CF5BDB0BEAFE176F9629192A /* Frameworks */,
+				C02F1309AF4906C92F1EAD44 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Crate;
+			productName = Crate;
+			productReference = 911C15A31B439EFC8660C510 /* Crate.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					70FE9974A515A2F45C6C7423 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "Crate" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			productRefGroup = 00C45FD35CB0F9C5F764F070 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				70FE9974A515A2F45C6C7423 /* Crate */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C02F1309AF4906C92F1EAD44 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				78F3E37FE6D8775EE94BC0B2 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1CDF2F71A52B082132B04DFF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1ED82631B15F19C7A95C60D9 /* CrateApp.swift in Sources */,
+				64AA161218CD7A6B83008018 /* RootTabView.swift in Sources */,
+				D1A194BADED6F4F3D59FD86B /* Theme.swift in Sources */,
+				D1C5B51D257E9B56D1443861 /* EditorialComponents.swift in Sources */,
+				D9A512739B1DA52463E23BA7 /* CoverArtworkView.swift in Sources */,
+				0B10C1447347A5D6E4942C52 /* LibraryModels.swift in Sources */,
+				A1042F39917A6E000FC90917 /* SpotifyService.swift in Sources */,
+				DDCE1BAB29FD37EF78FFA927 /* LibraryStore.swift in Sources */,
+				B3C4609F80E8457BA40E60F8 /* LibraryHomeView.swift in Sources */,
+				C98558D92C792A9787DE28CD /* AllAlbumsView.swift in Sources */,
+				E29E05E89463E72384CD7609 /* AlbumDetailView.swift in Sources */,
+				E83F9D9C97AB531B3F63AB25 /* ArtistCardSheet.swift in Sources */,
+				DE37A9DC29CF55EA376CC4D3 /* SongCardSheet.swift in Sources */,
+				D476B9868B8D330DE60C5190 /* ShelvesTabView.swift in Sources */,
+				BC5FD2D6908B4A663DAF7CEA /* SearchTabView.swift in Sources */,
+				33C646966306692595E5C711 /* AddToCrateSheet.swift in Sources */,
+				81D628237238BA079DC781E6 /* ProfileTabView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		855D4B0C75ECD556474FD8F5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4E74312DBBD620AE1CB5D771 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		112DB64EE5DD2663C7F9CA6C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Crate;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dit0o0o1.crate;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1DD7FB0A527F4C0E67C68D57 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Crate;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dit0o0o1.crate;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "Crate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				855D4B0C75ECD556474FD8F5 /* Debug */,
+				4E74312DBBD620AE1CB5D771 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D28A2B497FA98060CD1B56AC /* Build configuration list for PBXNativeTarget "Crate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				112DB64EE5DD2663C7F9CA6C /* Debug */,
+				1DD7FB0A527F4C0E67C68D57 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}
