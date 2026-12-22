@@ -82,45 +82,42 @@ struct AllAlbumsView: View {
     ]
 
     var body: some View {
-        ZStack {
-            PaperBackground()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                controlsRow
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    controlsRow
-
-                    if let selectedTag {
-                        HStack(spacing: 8) {
-                            Text("Filtered by")
-                                .font(.caption)
-                                .foregroundStyle(Theme.inkSecondary)
-                            TapeTag(text: selectedTag, isSelected: true, removable: true) {
-                                withAnimation { self.selectedTag = nil }
-                            }
-                            Spacer()
+                if let selectedTag {
+                    HStack(spacing: 8) {
+                        Text("Filtered by")
+                            .font(.caption)
+                            .foregroundStyle(Theme.inkSecondary)
+                        TapeTag(text: selectedTag, isSelected: true, removable: true) {
+                            withAnimation { self.selectedTag = nil }
                         }
-                    }
-
-                    if filteredAlbums.isEmpty {
-                        emptyState
-                    } else if sortOption.groupsByMonth {
-                        ForEach(groupedByMonth, id: \.title) { group in
-                            VStack(alignment: .leading, spacing: 14) {
-                                SectionRuleHeader(title: group.title)
-                                albumCollectionContent(group.albums)
-                            }
-                            .padding(.top, 4)
-                        }
-                    } else {
-                        albumCollectionContent(filteredAlbums)
+                        Spacer()
                     }
                 }
-                .padding(.horizontal, Theme.screenPadding)
-                .padding(.top, 6)
-                .padding(.bottom, 32)
+
+                if filteredAlbums.isEmpty {
+                    emptyState
+                } else if sortOption.groupsByMonth {
+                    ForEach(groupedByMonth, id: \.title) { group in
+                        VStack(alignment: .leading, spacing: 14) {
+                            SectionRuleHeader(title: group.title)
+                            albumCollectionContent(group.albums)
+                        }
+                        .padding(.top, 4)
+                    }
+                } else {
+                    albumCollectionContent(filteredAlbums)
+                }
             }
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 6)
+            .padding(.bottom, 32)
         }
+        .background { PaperBackground() }
         .navigationBarTitleDisplayMode(.inline)
     }
 

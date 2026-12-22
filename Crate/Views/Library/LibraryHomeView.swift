@@ -12,6 +12,8 @@ struct LibraryHomeView: View {
     @Query(sort: \SongEntry.addedAt, order: .reverse) private var songs: [SongEntry]
 
     @Binding var addDraft: AddItemDraft?
+    @Binding var selectedTab: CrateTab
+
     @State private var selectedArtistName: String?
     @State private var selectedSong: SongEntry?
     @State private var isPreparingAdd = false
@@ -24,18 +26,23 @@ struct LibraryHomeView: View {
         Set(albums.map { $0.artistName.lowercased() } + artists.map { $0.name.lowercased() }).count
     }
 
+    private var isLibraryEmpty: Bool {
+        albums.isEmpty && artists.isEmpty && songs.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                PaperBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    headerSection
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        headerSection
+                    spotifyTopSection
+                        .padding(.horizontal, Theme.screenPadding)
 
-                        spotifyTopSection
+                    if isLibraryEmpty {
+                        emptyCrateWelcomeCard
                             .padding(.horizontal, Theme.screenPadding)
-
+                    } else {
                         if !albums.isEmpty {
                             recentlyAddedShelf
                         }
@@ -50,15 +57,18 @@ struct LibraryHomeView: View {
                             artistsAndSongsStrip
                         }
 
-                        allAlbumsFooterCard
-                            .padding(.horizontal, Theme.screenPadding)
+                        if !albums.isEmpty {
+                            allAlbumsFooterCard
+                                .padding(.horizontal, Theme.screenPadding)
+                        }
                     }
-                    .padding(.top, 8)
-                    .padding(.bottom, 32)
                 }
-                .refreshable {
-                    await spotify.refreshNowPlaying()
-                }
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+            }
+            .background { PaperBackground() }
+            .refreshable {
+                await spotify.refreshNowPlaying()
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
@@ -146,56 +156,51 @@ struct LibraryHomeView: View {
 
     // MARK: - Spotify Now Playing + Zero-Prompt Paste Link
 
+    @ViewBuilder
     private var spotifyTopSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let nowPlaying = spotify.nowPlaying {
-                NowPlayingSpotifyCard(
-                    item: nowPlaying,
-                    statusLabel: spotify.isLiveConnected
-                        ? (spotify.nowPlayingIsLiveActive ? "Now playing on Spotify" : "Recently played on Spotify")
-                        : "Demo · Now playing on Spotify",
-                    isBusy: isPreparingAdd || spotify.isLoadingNowPlaying,
-                    onAdd: {
-                        CrateHaptics.light()
-                        Task {
-                            isPreparingAdd = true
-                            defer { isPreparingAdd = false }
-                            let source = spotify.nowPlayingIsLiveActive ? "Now playing on Spotify" : "Recently played on Spotify"
-                            addDraft = await spotify.prepareDraft(for: nowPlaying, source: source)
-                        }
-                    },
-                    onRefreshOrCycle: {
-                        if spotify.isLiveConnected {
+        if spotify.isLiveConnected {
+            VStack(alignment: .leading, spacing: 10) {
+                if let nowPlaying = spotify.nowPlaying {
+                    NowPlayingSpotifyCard(
+                        item: nowPlaying,
+                        statusLabel: spotify.nowPlayingIsLiveActive ? "Now playing on Spotify" : "Recently played on Spotify",
+                        isBusy: isPreparingAdd || spotify.isLoadingNowPlaying,
+                        onAdd: {
+                            CrateHaptics.light()
+                            Task {
+                                isPreparingAdd = true
+                                defer { isPreparingAdd = false }
+                                let source = spotify.nowPlayingIsLiveActive ? "Now playing on Spotify" : "Recently played on Spotify"
+                                addDraft = await spotify.prepareDraft(for: nowPlaying, source: source)
+                            }
+                        },
+                        onRefresh: {
                             Task { await spotify.refreshNowPlaying() }
-                        } else {
-                            spotify.cycleDemoNowPlaying()
                         }
+                    )
+                } else {
+                    HStack(spacing: 12) {
+                        Image(systemName: "waveform")
+                            .foregroundStyle(Theme.inkTertiary)
+                        Text("Play something on Spotify to quick-add it here")
+                            .font(.caption)
+                            .foregroundStyle(Theme.inkSecondary)
+                        Spacer()
+                        Button("Refresh") {
+                            Task { await spotify.refreshNowPlaying() }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
                     }
-                )
-            } else if spotify.isLiveConnected {
-                HStack(spacing: 12) {
-                    Image(systemName: "waveform")
-                        .foregroundStyle(Theme.inkTertiary)
-                    Text("Nothing playing on Spotify right now")
-                        .font(.caption)
-                        .foregroundStyle(Theme.inkSecondary)
-                    Spacer()
-                    Button("Refresh") {
-                        Task { await spotify.refreshNowPlaying() }
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                            .fill(Theme.paperRaised)
+                            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.rule, lineWidth: 0.8))
+                    )
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                        .fill(Theme.paperRaised)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.rule, lineWidth: 0.8))
-                )
-            }
 
-            if spotify.isLiveConnected {
                 HStack(spacing: 10) {
                     PasteButton(payloadType: String.self) { strings in
                         guard let raw = strings.first else { return }
@@ -214,7 +219,77 @@ struct LibraryHomeView: View {
                         .lineLimit(1)
                 }
             }
+        } else {
+            HStack(spacing: 12) {
+                Image(systemName: "waveform")
+                    .font(.headline)
+                    .foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Connect Spotify")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text("Add what you're listening to or paste links in one tap.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkSecondary)
+                }
+                Spacer()
+                Button("Set up") {
+                    selectedTab = .profile
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Capsule(style: .continuous).fill(Theme.accent))
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .fill(Theme.paperRaised)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.rule, lineWidth: 0.8))
+            )
         }
+    }
+
+    // MARK: - Clean Empty State (replaces filler sample content)
+
+    private var emptyCrateWelcomeCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionRuleHeader(title: "Start Your Collection")
+
+            Text("Only the records you truly love.")
+                .font(.crateTitle2)
+                .foregroundStyle(Theme.ink)
+
+            Text("Add an album from what's playing on Spotify, search the Spotify catalog, or paste a Spotify link—then give it a rating, tags, and a short note.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 10) {
+                Button {
+                    selectedTab = .search
+                } label: {
+                    Label("Search Spotify", systemImage: "magnifyingglass")
+                }
+                .buttonStyle(CratePrimaryButtonStyle())
+
+                Button {
+                    addDraft = .blank()
+                } label: {
+                    Text("Add manually")
+                }
+                .buttonStyle(CrateOutlineButtonStyle())
+            }
+            .padding(.top, 2)
+        }
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .fill(Theme.paperRaised)
+                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.rule, lineWidth: 0.8))
+        )
     }
 
     // MARK: - Recently Added Shelf
@@ -328,6 +403,7 @@ struct LibraryHomeView: View {
                                     Text(artist.name)
                                         .font(.crateTileTitle)
                                         .foregroundStyle(Theme.ink)
+                                        .lineLimit(1)
                                     Text("Artist")
                                         .font(.caption2)
                                         .foregroundStyle(Theme.inkSecondary)
@@ -439,11 +515,11 @@ private struct NowPlayingSpotifyCard: View {
     let statusLabel: String
     let isBusy: Bool
     let onAdd: () -> Void
-    let onRefreshOrCycle: () -> Void
+    let onRefresh: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Button(action: onRefreshOrCycle) {
+            Button(action: onRefresh) {
                 HStack(spacing: 12) {
                     CoverArtworkView(
                         title: item.title,

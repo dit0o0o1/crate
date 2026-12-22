@@ -19,122 +19,115 @@ struct AlbumDetailView: View {
     @State private var newTrackMinutes = "3:30"
 
     var body: some View {
-        ZStack {
-            PaperBackground(ambientColor: ArtworkPalette.glow(for: album.artworkSeed))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                // Sleeve + sliding vinyl disc
+                HStack {
+                    Spacer()
+                    VinylSleeveView(
+                        albumTitle: album.title,
+                        artistName: album.artistName,
+                        artworkURL: album.artworkURL,
+                        artworkSeed: album.artworkSeed,
+                        size: 196
+                    )
+                    Spacer()
+                }
+                .padding(.top, 6)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    // Sleeve + sliding vinyl disc
-                    HStack {
-                        Spacer()
-                        VinylSleeveView(
-                            albumTitle: album.title,
-                            artistName: album.artistName,
-                            artworkURL: album.artworkURL,
-                            artworkSeed: album.artworkSeed,
-                            size: 196
-                        )
-                        Spacer()
-                    }
-                    .padding(.top, 6)
+                // Catalog number + title + artist + metadata
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionRuleHeader(title: "CRATE \(CrateFormat.catalog(album.catalogNumber))")
 
-                    // Catalog number + title + artist + metadata
-                    VStack(alignment: .leading, spacing: 6) {
-                        SectionRuleHeader(title: "CRATE \(CrateFormat.catalog(album.catalogNumber))")
+                    Text(album.title)
+                        .font(.crateDisplay)
+                        .foregroundStyle(Theme.ink)
+                        .padding(.top, 2)
 
-                        Text(album.title)
-                            .font(.crateDisplay)
-                            .foregroundStyle(Theme.ink)
-                            .padding(.top, 2)
-
-                        Button {
-                            CrateHaptics.light()
-                            showArtistSheet = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(album.artistName)
-                                    .font(.title3)
-                                    .foregroundStyle(Theme.ink)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.inkTertiary)
-                            }
+                    Button {
+                        CrateHaptics.light()
+                        showArtistSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(album.artistName)
+                                .font(.title3)
+                                .foregroundStyle(Theme.ink)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.inkTertiary)
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .buttonStyle(.plain)
 
-                        if !album.metadataLine.isEmpty {
-                            Text(album.metadataLine)
-                                .font(.subheadline)
+                    if !album.metadataLine.isEmpty {
+                        Text(album.metadataLine)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.inkSecondary)
+                    }
+                }
+
+                // Primary actions
+                HStack(spacing: 10) {
+                    Button {
+                        spotify.play(title: album.title, artist: album.artistName, spotifyURI: album.spotifyURI)
+                    } label: {
+                        Label("Play on Spotify", systemImage: "play.fill")
+                    }
+                    .buttonStyle(CratePrimaryButtonStyle())
+
+                    Button {
+                        CrateHaptics.light()
+                        showShelfPicker = true
+                    } label: {
+                        Text(album.shelves.isEmpty ? "Add to shelf" : "Shelves (\(album.shelves.count))")
+                    }
+                    .buttonStyle(CrateOutlineButtonStyle())
+
+                    Spacer(minLength: 0)
+                }
+
+                // Sticky-note whole-star rating + Discovered stamp row
+                HStack(alignment: .center, spacing: 16) {
+                    StickyRatingNote(rating: Binding(
+                        get: { album.rating },
+                        set: {
+                            album.rating = $0
+                            album.updatedAt = .now
+                            try? modelContext.save()
+                        }
+                    ))
+
+                    Spacer()
+
+                    HStack(spacing: 12) {
+                        DiscoveredStampView(date: album.discoveredAt, size: 58)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Added")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.inkTertiary)
+                            Text(CrateFormat.shortDate(album.addedAt))
+                                .font(.caption)
                                 .foregroundStyle(Theme.inkSecondary)
                         }
                     }
-
-                    // Primary actions + sticky-note whole-star rating
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 10) {
-                                Button {
-                                    spotify.play(title: album.title, artist: album.artistName, spotifyURI: album.spotifyURI)
-                                } label: {
-                                    Label("Play on Spotify", systemImage: "play.fill")
-                                }
-                                .buttonStyle(CratePrimaryButtonStyle())
-
-                                Button {
-                                    CrateHaptics.light()
-                                    showShelfPicker = true
-                                } label: {
-                                    Text(album.shelves.isEmpty ? "Add to shelf" : "Shelves (\(album.shelves.count))")
-                                }
-                                .buttonStyle(CrateOutlineButtonStyle())
-                            }
-                        }
-
-                        Spacer(minLength: 4)
+                    .onTapGesture {
+                        showEditSheet = true
                     }
-
-                    // Sticky-note whole-star rating + Discovered stamp row
-                    HStack(alignment: .center, spacing: 16) {
-                        StickyRatingNote(rating: Binding(
-                            get: { album.rating },
-                            set: {
-                                album.rating = $0
-                                album.updatedAt = .now
-                                try? modelContext.save()
-                            }
-                        ))
-
-                        Spacer()
-
-                        HStack(spacing: 12) {
-                            DiscoveredStampView(date: album.discoveredAt, size: 58)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Added")
-                                    .font(.caption2)
-                                    .foregroundStyle(Theme.inkTertiary)
-                                Text(CrateFormat.shortDate(album.addedAt))
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.inkSecondary)
-                            }
-                        }
-                        .onTapGesture {
-                            showEditSheet = true
-                        }
-                    }
-
-                    // Liner notes ("Why I love it")
-                    linerNotesSection
-
-                    // Masking-tape tags
-                    tagsSection
-
-                    // Track list with dotted leaders & favorite hearts
-                    tracksSection
                 }
-                .padding(.horizontal, Theme.screenPadding)
-                .padding(.bottom, 36)
+
+                // Liner notes ("Why I love it")
+                linerNotesSection
+
+                // Masking-tape tags
+                tagsSection
+
+                // Track list with dotted leaders & favorite hearts
+                tracksSection
             }
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.bottom, 36)
         }
+        .background { PaperBackground(ambientColor: ArtworkPalette.glow(for: album.artworkSeed)) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -337,6 +330,7 @@ struct AlbumDetailView: View {
                     .lineLimit(1)
             }
             .buttonStyle(.plain)
+            .layoutPriority(1)
 
             DottedLeader()
 
@@ -344,6 +338,7 @@ struct AlbumDetailView: View {
                 Text(CrateFormat.duration(track.durationSeconds))
                     .font(.subheadline.monospacedDigit().weight(track.isFavorite ? .semibold : .regular))
                     .foregroundStyle(track.isFavorite ? Theme.ink : Theme.inkSecondary)
+                    .layoutPriority(1)
             }
 
             Button {

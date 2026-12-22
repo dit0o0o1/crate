@@ -87,35 +87,32 @@ struct SearchTabView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                PaperBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Search")
+                        .font(.crateDisplay)
+                        .foregroundStyle(Theme.ink)
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        Text("Search")
-                            .font(.crateDisplay)
-                            .foregroundStyle(Theme.ink)
+                    searchBar
 
-                        searchBar
-
-                        Picker("Scope", selection: $scope) {
-                            ForEach(SearchScope.allCases) { option in
-                                Text(option.rawValue).tag(option)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-
-                        if scope == .crate {
-                            crateSearchBody
-                        } else {
-                            spotifySearchBody
+                    Picker("Scope", selection: $scope) {
+                        ForEach(SearchScope.allCases) { option in
+                            Text(option.rawValue).tag(option)
                         }
                     }
-                    .padding(.horizontal, Theme.screenPadding)
-                    .padding(.top, 10)
-                    .padding(.bottom, 32)
+                    .pickerStyle(.segmented)
+
+                    if scope == .crate {
+                        crateSearchBody
+                    } else {
+                        spotifySearchBody
+                    }
                 }
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, 10)
+                .padding(.bottom, 32)
             }
+            .background { PaperBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Album.self) { album in
                 AlbumDetailView(album: album)
@@ -427,7 +424,22 @@ struct SearchTabView: View {
                 }
             }
 
-            if isSearchingSpotify {
+            if !spotify.isLiveConnected {
+                VStack(spacing: 8) {
+                    Image(systemName: "waveform")
+                        .font(.title2)
+                        .foregroundStyle(Theme.inkTertiary)
+                    Text("Connect Spotify in Profile")
+                        .font(.crateHeadline)
+                        .foregroundStyle(Theme.ink)
+                    Text("Sign in with your Spotify account in the Profile tab to search Spotify and add albums in one tap.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 36)
+            } else if isSearchingSpotify {
                 HStack {
                     Spacer()
                     ProgressView("Searching Spotify…")
@@ -436,7 +448,7 @@ struct SearchTabView: View {
                         .padding(.vertical, 32)
                     Spacer()
                 }
-            } else if spotify.isLiveConnected && cleanQuery.isEmpty {
+            } else if cleanQuery.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.title2)
@@ -451,9 +463,7 @@ struct SearchTabView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 36)
             } else if spotifyResults.isEmpty {
-                Text(spotify.isLiveConnected
-                    ? "No Spotify results for “\(query)”."
-                    : "No demo results for “\(query)”. Try “Miles”, “Radiohead”, “Blonde”, or “Coltrane”.")
+                Text("No Spotify results for “\(query)”.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.inkSecondary)
                     .padding(.vertical, 24)

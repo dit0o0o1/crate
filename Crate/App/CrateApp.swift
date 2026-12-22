@@ -20,7 +20,7 @@ struct CrateApp: App {
 
         do {
             let container = try ModelContainer(for: schema, configurations: [configuration])
-            LibraryRepository.seedIfEmpty(in: container.mainContext)
+            LibraryRepository.runOneTimeMigrations(in: container.mainContext)
             self.modelContainer = container
         } catch {
             fatalError("Could not initialize Crate SwiftData store: \(error)")

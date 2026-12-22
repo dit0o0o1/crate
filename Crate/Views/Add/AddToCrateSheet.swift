@@ -67,6 +67,35 @@ struct AddToCrateSheet: View {
         }
     }
 
+    private var isAlreadySaved: Bool {
+        switch selectedKind {
+        case .album:
+            let albumSpotifyID = draft.spotifyAlbumID ?? draft.spotifyID
+            return existingAlbums.contains { existing in
+                if let sid = albumSpotifyID, let esid = existing.spotifyID, !sid.isEmpty, sid == esid {
+                    return true
+                }
+                return existing.title.caseInsensitiveCompare(primaryTitle) == .orderedSame
+                    && existing.artistName.caseInsensitiveCompare(artistName) == .orderedSame
+            }
+        case .artist:
+            return existingArtists.contains { existing in
+                if let sid = draft.spotifyArtistID, let esid = existing.spotifyID, !sid.isEmpty, sid == esid {
+                    return true
+                }
+                return existing.name.caseInsensitiveCompare(artistName) == .orderedSame
+            }
+        case .song:
+            return existingSongs.contains { existing in
+                if let sid = draft.spotifyID, let esid = existing.spotifyID, !sid.isEmpty, sid == esid {
+                    return true
+                }
+                return existing.title.caseInsensitiveCompare(primaryTitle) == .orderedSame
+                    && existing.artistName.caseInsensitiveCompare(artistName) == .orderedSame
+            }
+        }
+    }
+
     init(draft: AddItemDraft) {
         self.draft = draft
         _selectedKind = State(initialValue: draft.initialKind)
@@ -77,38 +106,52 @@ struct AddToCrateSheet: View {
     }
 
     var body: some View {
-        ZStack {
-            PaperBackground()
-
-            VStack(spacing: 0) {
-                // Sheet Header
-                HStack {
-                    Text("Add to Crate")
-                        .font(.crateTitle)
-                        .foregroundStyle(Theme.ink)
-                    Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.inkSecondary)
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(Theme.paperSunken))
-                    }
-                    .buttonStyle(.plain)
+        VStack(spacing: 0) {
+            // Sheet Header
+            HStack {
+                Text("Add to Crate")
+                    .font(.crateTitle)
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.inkSecondary)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.paperSunken))
                 }
-                .padding(.horizontal, Theme.screenPadding)
-                .padding(.top, 20)
-                .padding(.bottom, 14)
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 20)
+            .padding(.bottom, 14)
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if isManualEntry {
-                            manualFieldsCard
-                        } else {
-                            previewCard
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if isManualEntry {
+                        manualFieldsCard
+                    } else {
+                        previewCard
+                    }
+
+                    if isAlreadySaved {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .foregroundStyle(Theme.accent)
+                            Text("Already in your Crate — saving will add another copy.")
+                                .font(.caption)
+                                .foregroundStyle(Theme.inkSecondary)
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Theme.tape.opacity(0.45))
+                        )
+                    }
 
                         // Segmented control: Album | Artist | Song
                         Picker("Type", selection: $selectedKind) {
@@ -297,9 +340,9 @@ struct AddToCrateSheet: View {
                     .padding(.horizontal, Theme.screenPadding)
                     .padding(.vertical, 12)
                 }
-                .background(Theme.paper)
-            }
+            .background(Theme.paper)
         }
+        .background { PaperBackground() }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
@@ -307,7 +350,7 @@ struct AddToCrateSheet: View {
     private var previewCard: some View {
         HStack(spacing: 12) {
             if selectedKind == .artist {
-                ArtistPortraitView(name: artistName, imageURL: draft.artworkURL, seed: draft.artworkSeed, size: 54)
+                ArtistPortraitView(name: artistName, imageURL: draft.artistImageURL, seed: draft.artworkSeed, size: 54)
             } else {
                 CoverArtworkView(
                     title: primaryTitle,
@@ -433,18 +476,30 @@ struct AddToCrateSheet: View {
             spotify.showBanner("Saved “\(saved.title)” as Crate \(CrateFormat.catalog(saved.catalogNumber))")
 
         case .artist:
+            let artistSpotifyID = draft.spotifyArtistID
+            let artistURI = artistSpotifyID.map { "spotify:artist:\($0)" }
             let saved = LibraryRepository.addArtist(
                 name: artistName,
-                imageURL: draft.artworkURL,
+                imageURL: draft.artistImageURL,
                 artworkSeed: draft.artworkSeed,
-                spotifyID: draft.spotifyID,
-                spotifyURI: draft.spotifyURI,
+                spotifyID: artistSpotifyID,
+                spotifyURI: artistURI,
                 rating: rating,
                 notes: notes,
                 tags: selectedTags,
                 discoveredAt: discoveredAt,
                 in: modelContext
             )
+            if saved.imageURL == nil, let aid = artistSpotifyID {
+                let context = modelContext
+                let controller = spotify
+                Task { @MainActor in
+                    if let portraitURL = await controller.fetchArtistPortraitURL(artistID: aid) {
+                        saved.imageURL = portraitURL
+                        try? context.save()
+                    }
+                }
+            }
             spotify.showBanner("Saved artist \(saved.name) to your Crate")
 
         case .song:

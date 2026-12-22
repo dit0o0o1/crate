@@ -9,56 +9,53 @@ struct ShelvesTabView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                PaperBackground()
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("CURATED COLLECTIONS")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .tracking(1.6)
-                                    .foregroundStyle(Theme.inkSecondary)
-                                Text("Shelves")
-                                    .font(.crateDisplay)
-                                    .foregroundStyle(Theme.ink)
-                            }
-
-                            Spacer()
-
-                            Button {
-                                CrateHaptics.light()
-                                showCreateShelf = true
-                            } label: {
-                                Label("New shelf", systemImage: "plus")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Capsule(style: .continuous).fill(Theme.accent))
-                            }
-                            .buttonStyle(.plain)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("CURATED COLLECTIONS")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(1.6)
+                                .foregroundStyle(Theme.inkSecondary)
+                            Text("Shelves")
+                                .font(.crateDisplay)
+                                .foregroundStyle(Theme.ink)
                         }
 
-                        if shelves.isEmpty {
-                            emptyState
-                        } else {
-                            LazyVStack(spacing: 14) {
-                                ForEach(shelves) { shelf in
-                                    NavigationLink(value: shelf) {
-                                        ShelfOverviewCard(shelf: shelf)
-                                    }
-                                    .buttonStyle(.plain)
+                        Spacer()
+
+                        Button {
+                            CrateHaptics.light()
+                            showCreateShelf = true
+                        } label: {
+                            Label("New shelf", systemImage: "plus")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Capsule(style: .continuous).fill(Theme.accent))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if shelves.isEmpty {
+                        emptyState
+                    } else {
+                        LazyVStack(spacing: 14) {
+                            ForEach(shelves) { shelf in
+                                NavigationLink(value: shelf) {
+                                    ShelfOverviewCard(shelf: shelf)
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
-                    .padding(.horizontal, Theme.screenPadding)
-                    .padding(.top, 10)
-                    .padding(.bottom, 32)
                 }
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, 10)
+                .padding(.bottom, 32)
             }
+            .background { PaperBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Shelf.self) { shelf in
                 ShelfDetailView(shelf: shelf)
@@ -186,95 +183,92 @@ struct ShelfDetailView: View {
     ]
 
     var body: some View {
-        ZStack {
-            PaperBackground()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !shelf.moodTag.isEmpty {
+                        TapeTag(text: shelf.moodTag.lowercased())
+                    }
+                    Text(shelf.name)
+                        .font(.crateDisplay)
+                        .foregroundStyle(Theme.ink)
+                    if !shelf.summary.isEmpty {
+                        Text(shelf.summary)
+                            .font(.crateNote)
+                            .foregroundStyle(Theme.inkSecondary)
+                    }
+                    Text("\(shelf.albums.count) \(shelf.albums.count == 1 ? "album" : "albums")")
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkTertiary)
+                        .padding(.top, 2)
+                }
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if !shelf.moodTag.isEmpty {
-                            TapeTag(text: shelf.moodTag.lowercased())
-                        }
-                        Text(shelf.name)
-                            .font(.crateDisplay)
-                            .foregroundStyle(Theme.ink)
-                        if !shelf.summary.isEmpty {
-                            Text(shelf.summary)
-                                .font(.crateNote)
-                                .foregroundStyle(Theme.inkSecondary)
-                        }
-                        Text("\(shelf.albums.count) \(shelf.albums.count == 1 ? "album" : "albums")")
-                            .font(.caption)
+                Button {
+                    CrateHaptics.light()
+                    showAddAlbumsSheet = true
+                } label: {
+                    Label("Add or remove albums", systemImage: "plus")
+                }
+                .buttonStyle(CrateOutlineButtonStyle())
+
+                if shelf.orderedAlbums.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "square.stack")
+                            .font(.largeTitle)
                             .foregroundStyle(Theme.inkTertiary)
-                            .padding(.top, 2)
+                        Text("This shelf is empty")
+                            .font(.crateHeadline)
+                            .foregroundStyle(Theme.ink)
+                        Text("Pick albums from your Crate to place here.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.inkSecondary)
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 44)
+                } else {
+                    SectionRuleHeader(title: "On this shelf")
+                    LazyVGrid(columns: columns, spacing: 20) {
+                        ForEach(shelf.orderedAlbums) { album in
+                            NavigationLink(value: album) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    CoverArtworkView(
+                                        title: album.title,
+                                        artist: album.artistName,
+                                        artworkURL: album.artworkURL,
+                                        seed: album.artworkSeed,
+                                        cornerRadius: 6
+                                    )
+                                    .shadow(color: Color.black.opacity(0.12), radius: 7, x: 0, y: 4)
 
-                    Button {
-                        CrateHaptics.light()
-                        showAddAlbumsSheet = true
-                    } label: {
-                        Label("Add or remove albums", systemImage: "plus")
-                    }
-                    .buttonStyle(CrateOutlineButtonStyle())
-
-                    if shelf.orderedAlbums.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "square.stack")
-                                .font(.largeTitle)
-                                .foregroundStyle(Theme.inkTertiary)
-                            Text("This shelf is empty")
-                                .font(.crateHeadline)
-                                .foregroundStyle(Theme.ink)
-                            Text("Pick albums from your Crate to place here.")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.inkSecondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 44)
-                    } else {
-                        SectionRuleHeader(title: "On this shelf")
-                        LazyVGrid(columns: columns, spacing: 20) {
-                            ForEach(shelf.orderedAlbums) { album in
-                                NavigationLink(value: album) {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        CoverArtworkView(
-                                            title: album.title,
-                                            artist: album.artistName,
-                                            artworkURL: album.artworkURL,
-                                            seed: album.artworkSeed,
-                                            cornerRadius: 6
-                                        )
-                                        .shadow(color: Color.black.opacity(0.12), radius: 7, x: 0, y: 4)
-
-                                        Text(album.title)
-                                            .font(.crateTileTitle)
-                                            .foregroundStyle(Theme.ink)
-                                            .lineLimit(1)
-                                        Text(album.artistName)
-                                            .font(.caption)
-                                            .foregroundStyle(Theme.inkSecondary)
-                                            .lineLimit(1)
-                                        CompactStarsView(rating: album.rating, tint: Theme.ink, size: 9)
-                                    }
+                                    Text(album.title)
+                                        .font(.crateTileTitle)
+                                        .foregroundStyle(Theme.ink)
+                                        .lineLimit(1)
+                                    Text(album.artistName)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.inkSecondary)
+                                        .lineLimit(1)
+                                    CompactStarsView(rating: album.rating, tint: Theme.ink, size: 9)
                                 }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        LibraryRepository.removeAlbum(album, from: shelf)
-                                        try? modelContext.save()
-                                    } label: {
-                                        Label("Remove from shelf", systemImage: "minus.circle")
-                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    LibraryRepository.removeAlbum(album, from: shelf)
+                                    try? modelContext.save()
+                                } label: {
+                                    Label("Remove from shelf", systemImage: "minus.circle")
                                 }
                             }
                         }
                     }
                 }
-                .padding(.horizontal, Theme.screenPadding)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
             }
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
+        .background { PaperBackground() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

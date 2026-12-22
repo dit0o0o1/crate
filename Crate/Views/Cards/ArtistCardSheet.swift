@@ -6,8 +6,7 @@ struct ArtistSheetTarget: Identifiable {
     var id: String { name.lowercased() }
 }
 
-/// Lightweight artist card presented as a bottom sheet, matching our decision
-/// that artists and songs use lighter cards rather than full pages.
+/// Lightweight artist card presented as a bottom sheet.
 struct ArtistCardSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -45,9 +44,7 @@ struct ArtistCardSheet: View {
     }
 
     var body: some View {
-        ZStack {
-            PaperBackground()
-
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     Text(headerCaption)
@@ -127,23 +124,26 @@ struct ArtistCardSheet: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 12) {
                                     ForEach(matchingAlbums) { album in
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            CoverArtworkView(
-                                                title: album.title,
-                                                artist: album.artistName,
-                                                artworkURL: album.artworkURL,
-                                                seed: album.artworkSeed,
-                                                size: 92,
-                                                cornerRadius: 5
-                                            )
-                                            .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 3)
+                                        NavigationLink(value: album) {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                CoverArtworkView(
+                                                    title: album.title,
+                                                    artist: album.artistName,
+                                                    artworkURL: album.artworkURL,
+                                                    seed: album.artworkSeed,
+                                                    size: 92,
+                                                    cornerRadius: 5
+                                                )
+                                                .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 3)
 
-                                            Text(album.title)
-                                                .font(.caption.weight(.medium))
-                                                .foregroundStyle(Theme.ink)
-                                                .lineLimit(1)
-                                                .frame(width: 92, alignment: .leading)
+                                                Text(album.title)
+                                                    .font(.caption.weight(.medium))
+                                                    .foregroundStyle(Theme.ink)
+                                                    .lineLimit(1)
+                                                    .frame(width: 92, alignment: .leading)
+                                            }
                                         }
+                                        .buttonStyle(.plain)
                                     }
                                 }
                             }
@@ -163,6 +163,7 @@ struct ArtistCardSheet: View {
                                         .font(.subheadline)
                                         .foregroundStyle(Theme.ink)
                                         .lineLimit(1)
+                                        .layoutPriority(1)
                                     DottedLeader()
                                     Image(systemName: "heart.fill")
                                         .font(.caption2)
@@ -171,6 +172,7 @@ struct ArtistCardSheet: View {
                                         Text(CrateFormat.duration(track.duration))
                                             .font(.caption.monospacedDigit())
                                             .foregroundStyle(Theme.inkSecondary)
+                                            .layoutPriority(1)
                                     }
                                 }
                             }
@@ -211,6 +213,11 @@ struct ArtistCardSheet: View {
                 }
                 .padding(.horizontal, Theme.screenPadding)
                 .padding(.bottom, 26)
+            }
+            .background { PaperBackground() }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Album.self) { album in
+                AlbumDetailView(album: album)
             }
         }
         .presentationDetents([.medium, .large])

@@ -344,7 +344,7 @@ struct DottedLeader: View {
                 style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [1, 4])
             )
         }
-        .frame(height: 12)
+        .frame(minWidth: 12, maxWidth: .infinity, minHeight: 12, maxHeight: 12)
     }
 }
 
@@ -458,6 +458,8 @@ struct CratePrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .padding(.horizontal, 18)
             .padding(.vertical, 11)
             .background(
@@ -474,6 +476,8 @@ struct CrateOutlineButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Theme.accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .padding(.horizontal, 18)
             .padding(.vertical, 11)
             .background(
@@ -500,10 +504,12 @@ struct FlowLayout: Layout {
         var x: CGFloat = 0
         var y: CGFloat = 0
         var rowHeight: CGFloat = 0
+        var widestRow: CGFloat = 0
 
         for view in subviews {
             let size = view.sizeThatFits(.unspecified)
             if x + size.width > maxWidth, x > 0 {
+                widestRow = max(widestRow, x - horizontalSpacing)
                 x = 0
                 y += rowHeight + verticalSpacing
                 rowHeight = 0
@@ -511,7 +517,11 @@ struct FlowLayout: Layout {
             x += size.width + horizontalSpacing
             rowHeight = max(rowHeight, size.height)
         }
-        return CGSize(width: min(maxWidth, x), height: y + rowHeight)
+        if x > 0 {
+            widestRow = max(widestRow, x - horizontalSpacing)
+        }
+        let finalWidth = proposal.width ?? widestRow
+        return CGSize(width: finalWidth, height: y + rowHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

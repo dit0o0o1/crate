@@ -15,11 +15,8 @@ struct SongCardSheet: View {
     @State private var newTagText = ""
 
     var body: some View {
-        ZStack {
-            PaperBackground(ambientColor: ArtworkPalette.glow(for: song.artworkSeed))
-
-            ScrollView {
-                VStack(spacing: 16) {
+        ScrollView {
+            VStack(spacing: 16) {
                     Text("SONG · ADDED \(CrateFormat.shortDate(song.addedAt).uppercased())")
                         .font(.system(size: 11, weight: .semibold))
                         .tracking(1.6)
@@ -145,11 +142,11 @@ struct SongCardSheet: View {
                             .foregroundStyle(Theme.inkTertiary)
                     }
                     .padding(.top, 4)
-                }
-                .padding(.horizontal, Theme.screenPadding)
-                .padding(.bottom, 26)
             }
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.bottom, 26)
         }
+        .background { PaperBackground(ambientColor: ArtworkPalette.glow(for: song.artworkSeed)) }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }

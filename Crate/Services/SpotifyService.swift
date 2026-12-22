@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UIKit
 
-// MARK: - Shared types (used by both Live Spotify and Demo Mode)
+// MARK: - Shared types
 
 enum CrateItemKind: String, CaseIterable, Identifiable {
     case album = "Album"
@@ -24,6 +24,7 @@ struct SpotifyCatalogItem: Identifiable, Hashable {
     let kind: CrateItemKind
     let title: String
     let artistName: String
+    let artistID: String?
     let albumTitle: String
     let albumID: String?
     let releaseYear: Int
@@ -38,6 +39,7 @@ struct SpotifyCatalogItem: Identifiable, Hashable {
         kind: CrateItemKind,
         title: String,
         artistName: String,
+        artistID: String? = nil,
         albumTitle: String = "",
         albumID: String? = nil,
         releaseYear: Int = 0,
@@ -51,6 +53,7 @@ struct SpotifyCatalogItem: Identifiable, Hashable {
         self.kind = kind
         self.title = title
         self.artistName = artistName
+        self.artistID = artistID ?? (kind == .artist ? id : nil)
         self.albumTitle = albumTitle
         self.albumID = albumID ?? (kind == .album ? id : nil)
         self.releaseYear = releaseYear
@@ -74,9 +77,11 @@ struct AddItemDraft: Identifiable {
     var releaseYear: Int
     var durationSeconds: Int
     var artworkURL: String?
+    var artistImageURL: String?
     var artworkSeed: String
     var spotifyID: String?
     var spotifyAlbumID: String?
+    var spotifyArtistID: String?
     var spotifyURI: String?
     var tracks: [SpotifyTrackStub]
 
@@ -90,9 +95,11 @@ struct AddItemDraft: Identifiable {
             releaseYear: item.releaseYear,
             durationSeconds: item.durationSeconds,
             artworkURL: item.artworkURL,
+            artistImageURL: item.kind == .artist ? item.artworkURL : nil,
             artworkSeed: item.artworkSeed,
             spotifyID: item.id,
             spotifyAlbumID: item.albumID,
+            spotifyArtistID: item.artistID,
             spotifyURI: item.spotifyURI,
             tracks: item.tracks
         )
@@ -108,23 +115,24 @@ struct AddItemDraft: Identifiable {
             releaseYear: Calendar.current.component(.year, from: .now),
             durationSeconds: 0,
             artworkURL: nil,
+            artistImageURL: nil,
             artworkSeed: UUID().uuidString,
             spotifyID: nil,
             spotifyAlbumID: nil,
+            spotifyArtistID: nil,
             spotifyURI: nil,
             tracks: []
         )
     }
 }
 
-// MARK: - Observable SpotifyController (Live Spotify when signed in, Demo Mode otherwise)
+// MARK: - Observable SpotifyController (clean live Spotify, zero fake filler data)
 
 @MainActor
 @Observable
 final class SpotifyController {
     private let auth = SpotifyAuthManager()
     private let api = SpotifyWebAPI()
-    private let demo = MockSpotifyService()
 
     var isLiveConnected: Bool = false
     var connectedUserName: String? = nil
@@ -138,7 +146,6 @@ final class SpotifyController {
     var nowPlayingIsLiveActive: Bool = true
     var playbackBanner: String?
 
-    private var demoIndex: Int = 0
     private var bannerTask: Task<Void, Never>?
 
     init() {
@@ -148,9 +155,6 @@ final class SpotifyController {
 
         if isLiveConnected {
             Task { await refreshNowPlaying() }
-        } else {
-            self.nowPlaying = demo.nowPlayingOptions.first
-            self.nowPlayingIsLiveActive = true
         }
     }
 
@@ -185,17 +189,16 @@ final class SpotifyController {
         isLiveConnected = false
         connectedUserName = nil
         authError = nil
-        nowPlaying = demo.nowPlayingOptions.first
+        nowPlaying = nil
         nowPlayingIsLiveActive = true
-        showBanner("Disconnected Spotify · switched to Demo Mode")
+        showBanner("Disconnected from Spotify")
     }
 
     // MARK: - Now Playing / Recently Played
 
     func refreshNowPlaying() async {
         guard isLiveConnected else {
-            nowPlaying = demo.nowPlayingOptions[demoIndex % demo.nowPlayingOptions.count]
-            nowPlayingIsLiveActive = true
+            nowPlaying = nil
             return
         }
 
@@ -211,31 +214,16 @@ final class SpotifyController {
                 nowPlaying = nil
             }
         } catch {
-            // Keep last known item on transient network failure; prompt if auth expired.
             if case SpotifyAuthError.tokenExchangeFailed = error {
                 authError = "Spotify session expired. Please reconnect in Profile."
             }
         }
     }
 
-    func cycleDemoNowPlaying() {
-        guard !isLiveConnected else {
-            Task { await refreshNowPlaying() }
-            return
-        }
-        let options = demo.nowPlayingOptions
-        guard !options.isEmpty else { return }
-        demoIndex = (demoIndex + 1) % options.count
-        nowPlaying = options[demoIndex]
-        CrateHaptics.selection()
-    }
-
     // MARK: - Search & Full Metadata Hydration
 
     func search(query: String) async -> [SpotifyCatalogItem] {
-        guard isLiveConnected else {
-            return await demo.search(query: query)
-        }
+        guard isLiveConnected else { return [] }
         do {
             let token = try await auth.validAccessToken()
             return try await api.search(query: query, accessToken: token)
@@ -263,6 +251,7 @@ final class SpotifyController {
                     kind: .song,
                     title: item.title,
                     artistName: item.artistName,
+                    artistID: item.artistID ?? fullAlbum.artistID,
                     albumTitle: fullAlbum.title,
                     albumID: fullAlbum.id,
                     releaseYear: fullAlbum.releaseYear,
@@ -278,6 +267,16 @@ final class SpotifyController {
             // Fall back to the item we already have.
         }
         return .fromSpotify(item, source: source)
+    }
+
+    /// Resolves an artist's real Spotify portrait URL when saving a track/album as an Artist.
+    func fetchArtistPortraitURL(artistID: String) async -> String? {
+        guard isLiveConnected else { return nil }
+        guard let token = try? await auth.validAccessToken(),
+              let artist = try? await api.fetchArtist(id: artistID, accessToken: token) else {
+            return nil
+        }
+        return artist.artworkURL
     }
 
     /// Resolves any pasted or shared Spotify link (open.spotify.com, spotify:, or spotify.link)
@@ -308,12 +307,17 @@ final class SpotifyController {
         CrateHaptics.medium()
 
         guard isLiveConnected else {
-            showBanner("Demo mode: connect Spotify in Profile to play “\(title)”")
+            showBanner("Connect Spotify in Profile to play “\(title)”")
             return
         }
 
         guard let uri = spotifyURI, !uri.isEmpty else {
-            showBanner("This sample record isn't linked to Spotify yet")
+            // Fallback: open Spotify search if an album was added manually without a Spotify URI
+            let query = "\(title) \(artist)".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? title
+            if let url = URL(string: "https://open.spotify.com/search/\(query)") {
+                showBanner("Searching “\(title)” in Spotify…")
+                UIApplication.shared.open(url)
+            }
             return
         }
 
@@ -324,7 +328,6 @@ final class SpotifyController {
                 switch outcome {
                 case .started:
                     showBanner("Playing “\(title)” on Spotify")
-                    // Refresh Now Playing shortly after starting playback
                     try? await Task.sleep(for: .seconds(1.2))
                     await refreshNowPlaying()
                 case .noActiveDevice:
@@ -341,14 +344,10 @@ final class SpotifyController {
     func openInSpotify(label: String, spotifyURI: String?) {
         CrateHaptics.light()
         guard let uri = spotifyURI, !uri.isEmpty else {
-            if isLiveConnected {
-                // Search in Spotify app if no URI stored
-                let encoded = label.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? label
-                if let url = URL(string: "https://open.spotify.com/search/\(encoded)") {
-                    UIApplication.shared.open(url)
-                }
-            } else {
-                showBanner("Demo mode: connect Spotify in Profile to open \(label)")
+            let encoded = label.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? label
+            if let url = URL(string: "https://open.spotify.com/search/\(encoded)") {
+                showBanner("Opening \(label) in Spotify…")
+                UIApplication.shared.open(url)
             }
             return
         }
@@ -375,178 +374,6 @@ final class SpotifyController {
             if !Task.isCancelled {
                 playbackBanner = nil
             }
-        }
-    }
-}
-
-// MARK: - Demo Catalog (used when Spotify isn't connected)
-
-struct MockSpotifyService {
-    let nowPlayingOptions: [SpotifyCatalogItem] = [
-        SpotifyCatalogItem(
-            id: "sp-sentimental-mood",
-            kind: .song,
-            title: "In a Sentimental Mood",
-            artistName: "Duke Ellington & John Coltrane",
-            albumTitle: "Duke Ellington & John Coltrane",
-            releaseYear: 1963,
-            durationSeconds: 256,
-            artworkSeed: "duke-coltrane-1963",
-            tracks: [
-                SpotifyTrackStub(id: "t1", number: 1, title: "In a Sentimental Mood", durationSeconds: 256),
-                SpotifyTrackStub(id: "t2", number: 2, title: "Take the Coltrane", durationSeconds: 284),
-                SpotifyTrackStub(id: "t3", number: 3, title: "Big Nick", durationSeconds: 268),
-                SpotifyTrackStub(id: "t4", number: 4, title: "Stevie", durationSeconds: 262),
-                SpotifyTrackStub(id: "t5", number: 5, title: "My Little Brown Book", durationSeconds: 320),
-                SpotifyTrackStub(id: "t6", number: 6, title: "Angelica", durationSeconds: 358),
-                SpotifyTrackStub(id: "t7", number: 7, title: "The Feeling of Jazz", durationSeconds: 332),
-            ]
-        ),
-        SpotifyCatalogItem(
-            id: "sp-blue-horizon",
-            kind: .album,
-            title: "Blue Horizon",
-            artistName: "Velvet Noon",
-            albumTitle: "Blue Horizon",
-            releaseYear: 2024,
-            durationSeconds: 2140,
-            artworkSeed: "velvet-noon-blue-horizon",
-            tracks: [
-                SpotifyTrackStub(id: "bh1", number: 1, title: "Salt Air", durationSeconds: 245),
-                SpotifyTrackStub(id: "bh2", number: 2, title: "Blue Horizon", durationSeconds: 298),
-                SpotifyTrackStub(id: "bh3", number: 3, title: "Slow Ferry", durationSeconds: 221),
-                SpotifyTrackStub(id: "bh4", number: 4, title: "Low Tide Echo", durationSeconds: 312),
-                SpotifyTrackStub(id: "bh5", number: 5, title: "Harbor Lamps", durationSeconds: 264),
-            ]
-        ),
-        SpotifyCatalogItem(
-            id: "sp-blue-in-green",
-            kind: .song,
-            title: "Blue in Green",
-            artistName: "Miles Davis",
-            albumTitle: "Kind of Blue",
-            releaseYear: 1959,
-            durationSeconds: 337,
-            artworkSeed: "miles-kind-of-blue",
-            tracks: [
-                SpotifyTrackStub(id: "kb1", number: 1, title: "So What", durationSeconds: 562),
-                SpotifyTrackStub(id: "kb2", number: 2, title: "Freddie Freeloader", durationSeconds: 586),
-                SpotifyTrackStub(id: "kb3", number: 3, title: "Blue in Green", durationSeconds: 337),
-                SpotifyTrackStub(id: "kb4", number: 4, title: "All Blues", durationSeconds: 693),
-                SpotifyTrackStub(id: "kb5", number: 5, title: "Flamenco Sketches", durationSeconds: 566),
-            ]
-        ),
-    ]
-
-    private let catalog: [SpotifyCatalogItem] = [
-        SpotifyCatalogItem(
-            id: "sp-kind-of-blue",
-            kind: .album,
-            title: "Kind of Blue",
-            artistName: "Miles Davis",
-            albumTitle: "Kind of Blue",
-            releaseYear: 1959,
-            artworkSeed: "miles-kind-of-blue",
-            tracks: [
-                SpotifyTrackStub(id: "kb1", number: 1, title: "So What", durationSeconds: 562),
-                SpotifyTrackStub(id: "kb2", number: 2, title: "Freddie Freeloader", durationSeconds: 586),
-                SpotifyTrackStub(id: "kb3", number: 3, title: "Blue in Green", durationSeconds: 337),
-                SpotifyTrackStub(id: "kb4", number: 4, title: "All Blues", durationSeconds: 693),
-                SpotifyTrackStub(id: "kb5", number: 5, title: "Flamenco Sketches", durationSeconds: 566),
-            ]
-        ),
-        SpotifyCatalogItem(
-            id: "sp-in-rainbows",
-            kind: .album,
-            title: "In Rainbows",
-            artistName: "Radiohead",
-            albumTitle: "In Rainbows",
-            releaseYear: 2007,
-            artworkSeed: "radiohead-in-rainbows",
-            tracks: [
-                SpotifyTrackStub(id: "ir1", number: 1, title: "15 Step", durationSeconds: 237),
-                SpotifyTrackStub(id: "ir2", number: 2, title: "Bodysnatchers", durationSeconds: 242),
-                SpotifyTrackStub(id: "ir3", number: 3, title: "Nude", durationSeconds: 255),
-                SpotifyTrackStub(id: "ir4", number: 4, title: "Weird Fishes / Arpeggi", durationSeconds: 318),
-                SpotifyTrackStub(id: "ir5", number: 5, title: "All I Need", durationSeconds: 228),
-                SpotifyTrackStub(id: "ir6", number: 6, title: "Reckoner", durationSeconds: 290),
-                SpotifyTrackStub(id: "ir7", number: 7, title: "Jigsaw Falling Into Place", durationSeconds: 248),
-            ]
-        ),
-        SpotifyCatalogItem(
-            id: "sp-blonde",
-            kind: .album,
-            title: "Blonde",
-            artistName: "Frank Ocean",
-            albumTitle: "Blonde",
-            releaseYear: 2016,
-            artworkSeed: "frank-ocean-blonde",
-            tracks: [
-                SpotifyTrackStub(id: "bl1", number: 1, title: "Nikes", durationSeconds: 314),
-                SpotifyTrackStub(id: "bl2", number: 2, title: "Ivy", durationSeconds: 249),
-                SpotifyTrackStub(id: "bl3", number: 3, title: "Pink + White", durationSeconds: 184),
-                SpotifyTrackStub(id: "bl4", number: 4, title: "Self Control", durationSeconds: 249),
-                SpotifyTrackStub(id: "bl5", number: 5, title: "Nights", durationSeconds: 307),
-                SpotifyTrackStub(id: "bl6", number: 6, title: "White Ferrari", durationSeconds: 248),
-            ]
-        ),
-        SpotifyCatalogItem(
-            id: "sp-saw-85-92",
-            kind: .album,
-            title: "Selected Ambient Works 85–92",
-            artistName: "Aphex Twin",
-            albumTitle: "Selected Ambient Works 85–92",
-            releaseYear: 1992,
-            artworkSeed: "aphex-saw-8592",
-            tracks: [
-                SpotifyTrackStub(id: "aw1", number: 1, title: "Xtal", durationSeconds: 294),
-                SpotifyTrackStub(id: "aw2", number: 2, title: "Tha", durationSeconds: 546),
-                SpotifyTrackStub(id: "aw3", number: 3, title: "Pulsewidth", durationSeconds: 227),
-                SpotifyTrackStub(id: "aw4", number: 4, title: "Ageispolis", durationSeconds: 323),
-                SpotifyTrackStub(id: "aw5", number: 5, title: "Heliosphan", durationSeconds: 291),
-            ]
-        ),
-        SpotifyCatalogItem(
-            id: "sp-love-supreme",
-            kind: .album,
-            title: "A Love Supreme",
-            artistName: "John Coltrane",
-            albumTitle: "A Love Supreme",
-            releaseYear: 1965,
-            artworkSeed: "coltrane-love-supreme",
-            tracks: [
-                SpotifyTrackStub(id: "ls1", number: 1, title: "Part I: Acknowledgement", durationSeconds: 463),
-                SpotifyTrackStub(id: "ls2", number: 2, title: "Part II: Resolution", durationSeconds: 439),
-                SpotifyTrackStub(id: "ls3", number: 3, title: "Part III: Pursuance", durationSeconds: 641),
-                SpotifyTrackStub(id: "ls4", number: 4, title: "Part IV: Psalm", durationSeconds: 425),
-            ]
-        ),
-        SpotifyCatalogItem(
-            id: "sp-artist-coltrane",
-            kind: .artist,
-            title: "John Coltrane",
-            artistName: "John Coltrane",
-            artworkSeed: "john-coltrane-artist"
-        ),
-        SpotifyCatalogItem(
-            id: "sp-song-weird-fishes",
-            kind: .song,
-            title: "Weird Fishes / Arpeggi",
-            artistName: "Radiohead",
-            albumTitle: "In Rainbows",
-            releaseYear: 2007,
-            durationSeconds: 318,
-            artworkSeed: "radiohead-in-rainbows"
-        ),
-    ]
-
-    func search(query: String) async -> [SpotifyCatalogItem] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if trimmed.isEmpty { return catalog }
-        return catalog.filter {
-            $0.title.lowercased().contains(trimmed)
-                || $0.artistName.lowercased().contains(trimmed)
-                || $0.albumTitle.lowercased().contains(trimmed)
         }
     }
 }

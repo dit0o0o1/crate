@@ -62,45 +62,42 @@ struct ProfileTabView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                PaperBackground()
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("YOUR ARCHIVE")
-                                .font(.system(size: 11, weight: .semibold))
-                                .tracking(1.6)
-                                .foregroundStyle(Theme.inkSecondary)
-                            Text("Profile")
-                                .font(.crateDisplay)
-                                .foregroundStyle(Theme.ink)
-                        }
-
-                        statsCard
-                        appearanceSection
-                        spotifySection
-                        dataSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("YOUR ARCHIVE")
+                            .font(.system(size: 11, weight: .semibold))
+                            .tracking(1.6)
+                            .foregroundStyle(Theme.inkSecondary)
+                        Text("Profile")
+                            .font(.crateDisplay)
+                            .foregroundStyle(Theme.ink)
                     }
-                    .padding(.horizontal, Theme.screenPadding)
-                    .padding(.top, 10)
-                    .padding(.bottom, 36)
+
+                    statsCard
+                    appearanceSection
+                    spotifySection
+                    dataSection
                 }
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, 10)
+                .padding(.bottom, 36)
             }
+            .background { PaperBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 if clientIDField.isEmpty {
                     clientIDField = spotify.clientIDInput
                 }
             }
-            .confirmationDialog("Reset your Crate to the original sample library?", isPresented: $showResetConfirm, titleVisibility: .visible) {
-                Button("Reset sample library", role: .destructive) {
-                    LibraryRepository.resetToSampleData(in: modelContext)
-                    spotify.showBanner("Restored sample library")
+            .confirmationDialog("Clear your entire Crate library?", isPresented: $showResetConfirm, titleVisibility: .visible) {
+                Button("Clear entire library", role: .destructive) {
+                    LibraryRepository.clearAllData(in: modelContext)
+                    spotify.showBanner("Cleared library")
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This replaces any albums, shelves, or notes you added locally.")
+                Text("This permanently deletes all saved albums, artists, songs, and shelves on this iPhone.")
             }
         }
     }
@@ -164,7 +161,7 @@ struct ProfileTabView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(spotify.isLiveConnected
                             ? (spotify.connectedUserName.map { "Connected as \($0)" } ?? "Spotify Connected")
-                            : "Not connected (Demo Mode)")
+                            : "Not connected")
                             .font(.crateTileTitle)
                             .foregroundStyle(Theme.ink)
                         Text(spotify.isLiveConnected
@@ -351,7 +348,7 @@ struct ProfileTabView: View {
                     showResetConfirm = true
                 } label: {
                     HStack {
-                        Label("Reset Sample Library", systemImage: "arrow.counterclockwise")
+                        Label("Clear Entire Library", systemImage: "trash")
                             .font(.subheadline)
                             .foregroundStyle(Theme.accent)
                         Spacer()
