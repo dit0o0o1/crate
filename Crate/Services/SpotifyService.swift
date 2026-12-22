@@ -1,7 +1,8 @@
 import Foundation
 import Observation
+import UIKit
 
-// MARK: - Shared types (used by both Mock and future Live Spotify services)
+// MARK: - Shared types (used by both Live Spotify and Demo Mode)
 
 enum CrateItemKind: String, CaseIterable, Identifiable {
     case album = "Album"
@@ -24,6 +25,7 @@ struct SpotifyCatalogItem: Identifiable, Hashable {
     let title: String
     let artistName: String
     let albumTitle: String
+    let albumID: String?
     let releaseYear: Int
     let durationSeconds: Int
     let artworkURL: String?
@@ -37,6 +39,7 @@ struct SpotifyCatalogItem: Identifiable, Hashable {
         title: String,
         artistName: String,
         albumTitle: String = "",
+        albumID: String? = nil,
         releaseYear: Int = 0,
         durationSeconds: Int = 0,
         artworkURL: String? = nil,
@@ -49,6 +52,7 @@ struct SpotifyCatalogItem: Identifiable, Hashable {
         self.title = title
         self.artistName = artistName
         self.albumTitle = albumTitle
+        self.albumID = albumID ?? (kind == .album ? id : nil)
         self.releaseYear = releaseYear
         self.durationSeconds = durationSeconds
         self.artworkURL = artworkURL
@@ -59,7 +63,7 @@ struct SpotifyCatalogItem: Identifiable, Hashable {
 }
 
 /// Pre-filled draft passed into the Add to Crate sheet from Now Playing,
-/// Search on Spotify, a manual entry, or (in Milestone 2) the iOS Share Sheet.
+/// Search on Spotify, pasted/shared Spotify link, or manual entry.
 struct AddItemDraft: Identifiable {
     let id = UUID()
     var sourceLabel: String
@@ -72,6 +76,7 @@ struct AddItemDraft: Identifiable {
     var artworkURL: String?
     var artworkSeed: String
     var spotifyID: String?
+    var spotifyAlbumID: String?
     var spotifyURI: String?
     var tracks: [SpotifyTrackStub]
 
@@ -87,6 +92,7 @@ struct AddItemDraft: Identifiable {
             artworkURL: item.artworkURL,
             artworkSeed: item.artworkSeed,
             spotifyID: item.id,
+            spotifyAlbumID: item.albumID,
             spotifyURI: item.spotifyURI,
             tracks: item.tracks
         )
@@ -104,73 +110,268 @@ struct AddItemDraft: Identifiable {
             artworkURL: nil,
             artworkSeed: UUID().uuidString,
             spotifyID: nil,
+            spotifyAlbumID: nil,
             spotifyURI: nil,
             tracks: []
         )
     }
 }
 
-// MARK: - Protocol for swapping Mock -> Live Spotify in Milestone 2
-
-protocol SpotifyServicing {
-    var isLiveConnected: Bool { get }
-    var nowPlayingOptions: [SpotifyCatalogItem] { get }
-    func search(query: String) async -> [SpotifyCatalogItem]
-}
-
-// MARK: - Observable controller injected into SwiftUI environment
+// MARK: - Observable SpotifyController (Live Spotify when signed in, Demo Mode otherwise)
 
 @MainActor
 @Observable
 final class SpotifyController {
-    private let service: any SpotifyServicing
+    private let auth = SpotifyAuthManager()
+    private let api = SpotifyWebAPI()
+    private let demo = MockSpotifyService()
 
-    var isLiveConnected: Bool { service.isLiveConnected }
+    var isLiveConnected: Bool = false
+    var connectedUserName: String? = nil
+    var clientIDInput: String = ""
+    var isAuthenticating: Bool = false
+    var isLoadingNowPlaying: Bool = false
+    var isImportingLink: Bool = false
+    var authError: String? = nil
+
     var nowPlaying: SpotifyCatalogItem?
+    var nowPlayingIsLiveActive: Bool = true
     var playbackBanner: String?
-    private var nowPlayingIndex: Int = 0
+
+    private var demoIndex: Int = 0
     private var bannerTask: Task<Void, Never>?
 
-    init(service: any SpotifyServicing = MockSpotifyService()) {
-        self.service = service
-        self.nowPlaying = service.nowPlayingOptions.first
+    init() {
+        self.clientIDInput = auth.clientID
+        self.isLiveConnected = auth.isSignedIn
+        self.connectedUserName = auth.cachedDisplayName
+
+        if isLiveConnected {
+            Task { await refreshNowPlaying() }
+        } else {
+            self.nowPlaying = demo.nowPlayingOptions.first
+            self.nowPlayingIsLiveActive = true
+        }
+    }
+
+    // MARK: - Auth
+
+    func connect(clientID: String) async {
+        authError = nil
+        isAuthenticating = true
+        defer { isAuthenticating = false }
+
+        do {
+            _ = try await auth.signIn(clientID: clientID)
+            clientIDInput = auth.clientID
+            isLiveConnected = true
+
+            if let token = try? await auth.validAccessToken(),
+               let name = try? await api.fetchCurrentUserDisplayName(accessToken: token) {
+                auth.cachedDisplayName = name
+                connectedUserName = name
+            }
+
+            await refreshNowPlaying()
+            CrateHaptics.success()
+            showBanner(connectedUserName.map { "Connected to Spotify as \($0)" } ?? "Connected to Spotify")
+        } catch {
+            authError = error.localizedDescription
+        }
+    }
+
+    func disconnect() {
+        auth.signOut()
+        isLiveConnected = false
+        connectedUserName = nil
+        authError = nil
+        nowPlaying = demo.nowPlayingOptions.first
+        nowPlayingIsLiveActive = true
+        showBanner("Disconnected Spotify · switched to Demo Mode")
+    }
+
+    // MARK: - Now Playing / Recently Played
+
+    func refreshNowPlaying() async {
+        guard isLiveConnected else {
+            nowPlaying = demo.nowPlayingOptions[demoIndex % demo.nowPlayingOptions.count]
+            nowPlayingIsLiveActive = true
+            return
+        }
+
+        isLoadingNowPlaying = true
+        defer { isLoadingNowPlaying = false }
+
+        do {
+            let token = try await auth.validAccessToken()
+            if let result = try await api.fetchNowPlayingOrRecent(accessToken: token) {
+                nowPlaying = result.item
+                nowPlayingIsLiveActive = result.isCurrentlyPlaying
+            } else {
+                nowPlaying = nil
+            }
+        } catch {
+            // Keep last known item on transient network failure; prompt if auth expired.
+            if case SpotifyAuthError.tokenExchangeFailed = error {
+                authError = "Spotify session expired. Please reconnect in Profile."
+            }
+        }
     }
 
     func cycleDemoNowPlaying() {
-        let options = service.nowPlayingOptions
+        guard !isLiveConnected else {
+            Task { await refreshNowPlaying() }
+            return
+        }
+        let options = demo.nowPlayingOptions
         guard !options.isEmpty else { return }
-        nowPlayingIndex = (nowPlayingIndex + 1) % options.count
-        nowPlaying = options[nowPlayingIndex]
+        demoIndex = (demoIndex + 1) % options.count
+        nowPlaying = options[demoIndex]
         CrateHaptics.selection()
     }
 
+    // MARK: - Search & Full Metadata Hydration
+
     func search(query: String) async -> [SpotifyCatalogItem] {
-        await service.search(query: query)
+        guard isLiveConnected else {
+            return await demo.search(query: query)
+        }
+        do {
+            let token = try await auth.validAccessToken()
+            return try await api.search(query: query, accessToken: token)
+        } catch {
+            return []
+        }
     }
 
-    /// Triggers playback. In Milestone 1 (Demo Mode), shows a gentle confirmation
-    /// banner; in Milestone 2 this calls the Spotify Web API / deep link.
+    /// Hydrates an item with full album tracklist before presenting AddToCrateSheet.
+    func prepareDraft(for item: SpotifyCatalogItem, source: String) async -> AddItemDraft {
+        guard isLiveConnected else {
+            return .fromSpotify(item, source: source)
+        }
+
+        do {
+            let token = try await auth.validAccessToken()
+            if item.kind == .album, item.tracks.isEmpty {
+                let full = try await api.fetchAlbum(id: item.id, accessToken: token)
+                return .fromSpotify(full, source: source)
+            }
+            if item.kind == .song, item.tracks.isEmpty, let albumID = item.albumID {
+                let fullAlbum = try await api.fetchAlbum(id: albumID, accessToken: token)
+                let hydrated = SpotifyCatalogItem(
+                    id: item.id,
+                    kind: .song,
+                    title: item.title,
+                    artistName: item.artistName,
+                    albumTitle: fullAlbum.title,
+                    albumID: fullAlbum.id,
+                    releaseYear: fullAlbum.releaseYear,
+                    durationSeconds: item.durationSeconds,
+                    artworkURL: fullAlbum.artworkURL ?? item.artworkURL,
+                    artworkSeed: item.artworkSeed,
+                    spotifyURI: item.spotifyURI,
+                    tracks: fullAlbum.tracks
+                )
+                return .fromSpotify(hydrated, source: source)
+            }
+        } catch {
+            // Fall back to the item we already have.
+        }
+        return .fromSpotify(item, source: source)
+    }
+
+    /// Resolves any pasted or shared Spotify link (open.spotify.com, spotify:, or spotify.link)
+    /// into a ready-to-save AddItemDraft.
+    func importFromSpotifyLink(_ raw: String, source: String = "Shared from Spotify") async -> AddItemDraft? {
+        guard isLiveConnected else {
+            showBanner("Connect Spotify in Profile to import Spotify links")
+            return nil
+        }
+
+        isImportingLink = true
+        defer { isImportingLink = false }
+
+        do {
+            let token = try await auth.validAccessToken()
+            let item = try await api.fetchByLink(raw, accessToken: token)
+            CrateHaptics.light()
+            return .fromSpotify(item, source: source)
+        } catch {
+            showBanner(error.localizedDescription)
+            return nil
+        }
+    }
+
+    // MARK: - Playback & Open in Spotify
+
     func play(title: String, artist: String, spotifyURI: String?) {
         CrateHaptics.medium()
-        let message = isLiveConnected
-            ? "Playing “\(title)” on Spotify"
-            : "Demo mode: would play “\(title)” by \(artist) on Spotify"
-        showBanner(message)
+
+        guard isLiveConnected else {
+            showBanner("Demo mode: connect Spotify in Profile to play “\(title)”")
+            return
+        }
+
+        guard let uri = spotifyURI, !uri.isEmpty else {
+            showBanner("This sample record isn't linked to Spotify yet")
+            return
+        }
+
+        Task {
+            do {
+                let token = try await auth.validAccessToken()
+                let outcome = try await api.startPlayback(spotifyURI: uri, accessToken: token)
+                switch outcome {
+                case .started:
+                    showBanner("Playing “\(title)” on Spotify")
+                    // Refresh Now Playing shortly after starting playback
+                    try? await Task.sleep(for: .seconds(1.2))
+                    await refreshNowPlaying()
+                case .noActiveDevice:
+                    openSpotifyExternally(uri: uri, fallbackMessage: "Opening “\(title)” in Spotify…")
+                case .premiumRequired:
+                    openSpotifyExternally(uri: uri, fallbackMessage: "Opening in Spotify (Premium required for remote control)")
+                }
+            } catch {
+                openSpotifyExternally(uri: uri, fallbackMessage: "Opening “\(title)” in Spotify…")
+            }
+        }
     }
 
     func openInSpotify(label: String, spotifyURI: String?) {
         CrateHaptics.light()
-        let message = isLiveConnected
-            ? "Opening \(label) in Spotify"
-            : "Demo mode: connect Spotify in Milestone 2 to open \(label)"
-        showBanner(message)
+        guard let uri = spotifyURI, !uri.isEmpty else {
+            if isLiveConnected {
+                // Search in Spotify app if no URI stored
+                let encoded = label.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? label
+                if let url = URL(string: "https://open.spotify.com/search/\(encoded)") {
+                    UIApplication.shared.open(url)
+                }
+            } else {
+                showBanner("Demo mode: connect Spotify in Profile to open \(label)")
+            }
+            return
+        }
+        openSpotifyExternally(uri: uri, fallbackMessage: "Opening \(label) in Spotify…")
+    }
+
+    private func openSpotifyExternally(uri: String, fallbackMessage: String) {
+        if let appURL = URL(string: uri), UIApplication.shared.canOpenURL(appURL) {
+            showBanner(fallbackMessage)
+            UIApplication.shared.open(appURL)
+        } else if let webURL = SpotifyLinkParser.webURL(for: uri) {
+            showBanner(fallbackMessage)
+            UIApplication.shared.open(webURL)
+        } else {
+            showBanner("Could not open Spotify")
+        }
     }
 
     func showBanner(_ message: String) {
         bannerTask?.cancel()
         playbackBanner = message
         bannerTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3.0))
+            try? await Task.sleep(for: .seconds(3.2))
             if !Task.isCancelled {
                 playbackBanner = nil
             }
@@ -178,11 +379,9 @@ final class SpotifyController {
     }
 }
 
-// MARK: - Milestone 1 Mock Spotify Catalog
+// MARK: - Demo Catalog (used when Spotify isn't connected)
 
-struct MockSpotifyService: SpotifyServicing {
-    let isLiveConnected = false
-
+struct MockSpotifyService {
     let nowPlayingOptions: [SpotifyCatalogItem] = [
         SpotifyCatalogItem(
             id: "sp-sentimental-mood",
@@ -323,34 +522,11 @@ struct MockSpotifyService: SpotifyServicing {
             ]
         ),
         SpotifyCatalogItem(
-            id: "sp-velvet-horizon",
-            kind: .album,
-            title: "Blue Horizon",
-            artistName: "Velvet Noon",
-            albumTitle: "Blue Horizon",
-            releaseYear: 2024,
-            artworkSeed: "velvet-noon-blue-horizon",
-            tracks: [
-                SpotifyTrackStub(id: "bh1", number: 1, title: "Salt Air", durationSeconds: 245),
-                SpotifyTrackStub(id: "bh2", number: 2, title: "Blue Horizon", durationSeconds: 298),
-                SpotifyTrackStub(id: "bh3", number: 3, title: "Slow Ferry", durationSeconds: 221),
-                SpotifyTrackStub(id: "bh4", number: 4, title: "Low Tide Echo", durationSeconds: 312),
-                SpotifyTrackStub(id: "bh5", number: 5, title: "Harbor Lamps", durationSeconds: 264),
-            ]
-        ),
-        SpotifyCatalogItem(
             id: "sp-artist-coltrane",
             kind: .artist,
             title: "John Coltrane",
             artistName: "John Coltrane",
             artworkSeed: "john-coltrane-artist"
-        ),
-        SpotifyCatalogItem(
-            id: "sp-artist-radiohead",
-            kind: .artist,
-            title: "Radiohead",
-            artistName: "Radiohead",
-            artworkSeed: "radiohead-artist"
         ),
         SpotifyCatalogItem(
             id: "sp-song-weird-fishes",
@@ -361,16 +537,6 @@ struct MockSpotifyService: SpotifyServicing {
             releaseYear: 2007,
             durationSeconds: 318,
             artworkSeed: "radiohead-in-rainbows"
-        ),
-        SpotifyCatalogItem(
-            id: "sp-song-xtal",
-            kind: .song,
-            title: "Xtal",
-            artistName: "Aphex Twin",
-            albumTitle: "Selected Ambient Works 85–92",
-            releaseYear: 1992,
-            durationSeconds: 294,
-            artworkSeed: "aphex-saw-8592"
         ),
     ]
 

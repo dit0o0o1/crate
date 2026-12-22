@@ -21,6 +21,8 @@ struct SearchTabView: View {
     @State private var scope: SearchScope = .crate
     @State private var activeTag: String? = nil
     @State private var spotifyResults: [SpotifyCatalogItem] = []
+    @State private var isSearchingSpotify = false
+    @State private var loadingItemID: String? = nil
     @State private var selectedArtistName: String? = nil
     @State private var selectedSong: SongEntry? = nil
 
@@ -96,7 +98,6 @@ struct SearchTabView: View {
 
                         searchBar
 
-                        // Two-option terracotta segmented control
                         Picker("Scope", selection: $scope) {
                             ForEach(SearchScope.allCases) { option in
                                 Text(option.rawValue).tag(option)
@@ -128,8 +129,21 @@ struct SearchTabView: View {
             .sheet(item: $selectedSong) { song in
                 SongCardSheet(song: song)
             }
-            .task(id: "\(scope.rawValue)-\(query)") {
-                if scope == .spotify {
+            .task(id: "\(scope.rawValue)-\(query)-\(spotify.isLiveConnected)") {
+                guard scope == .spotify else { return }
+                if spotify.isLiveConnected {
+                    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else {
+                        spotifyResults = []
+                        isSearchingSpotify = false
+                        return
+                    }
+                    isSearchingSpotify = true
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !Task.isCancelled else { return }
+                    spotifyResults = await spotify.search(query: trimmed)
+                    isSearchingSpotify = false
+                } else {
                     spotifyResults = await spotify.search(query: query)
                 }
             }
@@ -142,7 +156,7 @@ struct SearchTabView: View {
                 .foregroundStyle(Theme.inkSecondary)
 
             TextField(
-                scope == .crate ? "Search albums, songs, artists, notes…" : "Search Spotify catalog…",
+                scope == .crate ? "Search albums, songs, artists, notes…" : "Search Spotify albums, artists, songs…",
                 text: $query
             )
             .font(.body)
@@ -383,21 +397,63 @@ struct SearchTabView: View {
         }
     }
 
-    // MARK: - On Spotify (Milestone 1 demo catalog -> Milestone 2 live Web API)
+    // MARK: - On Spotify (Live Web API when connected, demo catalog otherwise)
 
     private var spotifySearchBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Image(systemName: "sparkles")
+                Image(systemName: spotify.isLiveConnected ? "checkmark.circle.fill" : "sparkles")
                     .font(.caption)
-                    .foregroundStyle(Theme.accent)
-                Text(spotify.isLiveConnected ? "Connected to Spotify" : "Demo Spotify catalog · live Spotify search arrives in Milestone 2")
+                    .foregroundStyle(spotify.isLiveConnected ? .green : Theme.accent)
+                Text(spotify.isLiveConnected
+                    ? "Live Spotify catalog"
+                    : "Demo catalog · connect Spotify in Profile for live search")
                     .font(.caption)
                     .foregroundStyle(Theme.inkSecondary)
+
+                Spacer()
+
+                if spotify.isLiveConnected {
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let raw = strings.first else { return }
+                        Task {
+                            if let draft = await spotify.importFromSpotifyLink(raw, source: "Copied from Spotify") {
+                                addDraft = draft
+                            }
+                        }
+                    }
+                    .buttonBorderShape(.capsule)
+                    .tint(Theme.accent)
+                }
             }
 
-            if spotifyResults.isEmpty {
-                Text("No demo results for “\(query)”. Try “Miles”, “Radiohead”, “Blonde”, or “Coltrane”.")
+            if isSearchingSpotify {
+                HStack {
+                    Spacer()
+                    ProgressView("Searching Spotify…")
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .padding(.vertical, 32)
+                    Spacer()
+                }
+            } else if spotify.isLiveConnected && cleanQuery.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.title2)
+                        .foregroundStyle(Theme.inkTertiary)
+                    Text("Type an album, artist, or song name")
+                        .font(.crateHeadline)
+                        .foregroundStyle(Theme.ink)
+                    Text("Or copy a link from Spotify and tap Paste above.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkSecondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 36)
+            } else if spotifyResults.isEmpty {
+                Text(spotify.isLiveConnected
+                    ? "No Spotify results for “\(query)”."
+                    : "No demo results for “\(query)”. Try “Miles”, “Radiohead”, “Blonde”, or “Coltrane”.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.inkSecondary)
                     .padding(.vertical, 24)
@@ -432,16 +488,30 @@ struct SearchTabView: View {
 
                         Button {
                             CrateHaptics.light()
-                            addDraft = .fromSpotify(item, source: "Found on Spotify")
+                            Task {
+                                loadingItemID = item.id
+                                defer { loadingItemID = nil }
+                                addDraft = await spotify.prepareDraft(for: item, source: "Found on Spotify")
+                            }
                         } label: {
-                            Label("Add", systemImage: "plus")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(Theme.accent))
+                            Group {
+                                if loadingItemID == item.id {
+                                    ProgressView()
+                                        .tint(.white)
+                                        .scaleEffect(0.7)
+                                        .frame(width: 40, height: 14)
+                                } else {
+                                    Label("Add", systemImage: "plus")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(Theme.accent))
                         }
                         .buttonStyle(.plain)
+                        .disabled(loadingItemID != nil)
                     }
                     .padding(.vertical, 4)
                 }

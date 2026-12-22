@@ -412,14 +412,16 @@ struct AddToCrateSheet: View {
         switch selectedKind {
         case .album:
             let chosenShelves = shelves.filter { selectedShelfIDs.contains($0.id) }
+            let resolvedSpotifyID = draft.spotifyAlbumID ?? draft.spotifyID
+            let resolvedSpotifyURI = draft.spotifyAlbumID.map { "spotify:album:\($0)" } ?? draft.spotifyURI
             let saved = LibraryRepository.addAlbum(
                 title: primaryTitle,
                 artistName: artistName,
                 releaseYear: year,
                 artworkURL: draft.artworkURL,
                 artworkSeed: draft.artworkSeed,
-                spotifyID: draft.spotifyID,
-                spotifyURI: draft.spotifyURI,
+                spotifyID: resolvedSpotifyID,
+                spotifyURI: resolvedSpotifyURI,
                 rating: rating,
                 notes: notes,
                 tags: selectedTags,

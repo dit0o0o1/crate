@@ -4,6 +4,7 @@ import SwiftUI
 struct LibraryHomeView: View {
     @Environment(SpotifyController.self) private var spotify
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     @Query(sort: \Album.addedAt, order: .reverse) private var albums: [Album]
     @Query(sort: \Shelf.sortOrder) private var shelves: [Shelf]
@@ -13,6 +14,7 @@ struct LibraryHomeView: View {
     @Binding var addDraft: AddItemDraft?
     @State private var selectedArtistName: String?
     @State private var selectedSong: SongEntry?
+    @State private var isPreparingAdd = false
 
     private var todayString: String {
         Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())
@@ -28,18 +30,11 @@ struct LibraryHomeView: View {
                 PaperBackground()
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 26) {
+                    VStack(alignment: .leading, spacing: 24) {
                         headerSection
 
-                        if let nowPlaying = spotify.nowPlaying {
-                            NowPlayingSpotifyCard(item: nowPlaying) {
-                                CrateHaptics.light()
-                                addDraft = .fromSpotify(nowPlaying, source: "Now playing on Spotify")
-                            } onCycleDemo: {
-                                spotify.cycleDemoNowPlaying()
-                            }
+                        spotifyTopSection
                             .padding(.horizontal, Theme.screenPadding)
-                        }
 
                         if !albums.isEmpty {
                             recentlyAddedShelf
@@ -60,6 +55,9 @@ struct LibraryHomeView: View {
                     }
                     .padding(.top, 8)
                     .padding(.bottom, 32)
+                }
+                .refreshable {
+                    await spotify.refreshNowPlaying()
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -84,6 +82,11 @@ struct LibraryHomeView: View {
             }
             .sheet(item: $selectedSong) { song in
                 SongCardSheet(song: song)
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active && spotify.isLiveConnected {
+                    Task { await spotify.refreshNowPlaying() }
+                }
             }
         }
     }
@@ -139,6 +142,79 @@ struct LibraryHomeView: View {
             }
         }
         .padding(.horizontal, Theme.screenPadding)
+    }
+
+    // MARK: - Spotify Now Playing + Zero-Prompt Paste Link
+
+    private var spotifyTopSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let nowPlaying = spotify.nowPlaying {
+                NowPlayingSpotifyCard(
+                    item: nowPlaying,
+                    statusLabel: spotify.isLiveConnected
+                        ? (spotify.nowPlayingIsLiveActive ? "Now playing on Spotify" : "Recently played on Spotify")
+                        : "Demo · Now playing on Spotify",
+                    isBusy: isPreparingAdd || spotify.isLoadingNowPlaying,
+                    onAdd: {
+                        CrateHaptics.light()
+                        Task {
+                            isPreparingAdd = true
+                            defer { isPreparingAdd = false }
+                            let source = spotify.nowPlayingIsLiveActive ? "Now playing on Spotify" : "Recently played on Spotify"
+                            addDraft = await spotify.prepareDraft(for: nowPlaying, source: source)
+                        }
+                    },
+                    onRefreshOrCycle: {
+                        if spotify.isLiveConnected {
+                            Task { await spotify.refreshNowPlaying() }
+                        } else {
+                            spotify.cycleDemoNowPlaying()
+                        }
+                    }
+                )
+            } else if spotify.isLiveConnected {
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform")
+                        .foregroundStyle(Theme.inkTertiary)
+                    Text("Nothing playing on Spotify right now")
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkSecondary)
+                    Spacer()
+                    Button("Refresh") {
+                        Task { await spotify.refreshNowPlaying() }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                        .fill(Theme.paperRaised)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.rule, lineWidth: 0.8))
+                )
+            }
+
+            if spotify.isLiveConnected {
+                HStack(spacing: 10) {
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let raw = strings.first else { return }
+                        Task {
+                            if let draft = await spotify.importFromSpotifyLink(raw, source: "Copied from Spotify") {
+                                addDraft = draft
+                            }
+                        }
+                    }
+                    .buttonBorderShape(.capsule)
+                    .tint(Theme.accent)
+
+                    Text("In Spotify: Share → Copy Link, then tap Paste")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.inkTertiary)
+                        .lineLimit(1)
+                }
+            }
+        }
     }
 
     // MARK: - Recently Added Shelf
@@ -360,12 +436,14 @@ enum LibraryRoute: Hashable {
 
 private struct NowPlayingSpotifyCard: View {
     let item: SpotifyCatalogItem
+    let statusLabel: String
+    let isBusy: Bool
     let onAdd: () -> Void
-    let onCycleDemo: () -> Void
+    let onRefreshOrCycle: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Button(action: onCycleDemo) {
+            Button(action: onRefreshOrCycle) {
                 HStack(spacing: 12) {
                     CoverArtworkView(
                         title: item.title,
@@ -381,9 +459,10 @@ private struct NowPlayingSpotifyCard: View {
                             Image(systemName: "waveform")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(Theme.accent)
-                            Text("Now playing on Spotify")
+                            Text(statusLabel)
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(Theme.accent)
+                                .lineLimit(1)
                         }
 
                         Text("\(item.title) · \(item.artistName)")
@@ -398,14 +477,24 @@ private struct NowPlayingSpotifyCard: View {
             Spacer(minLength: 6)
 
             Button(action: onAdd) {
-                Label("Add", systemImage: "plus")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Capsule(style: .continuous).fill(Theme.accent))
+                Group {
+                    if isBusy {
+                        ProgressView()
+                            .tint(.white)
+                            .scaleEffect(0.75)
+                            .frame(width: 42, height: 15)
+                    } else {
+                        Label("Add", systemImage: "plus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Capsule(style: .continuous).fill(Theme.accent))
             }
             .buttonStyle(.plain)
+            .disabled(isBusy)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

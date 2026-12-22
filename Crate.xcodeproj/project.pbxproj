@@ -13,6 +13,9 @@
 		D1C5B51D257E9B56D1443861 /* EditorialComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 626D464C58B3BF9DCB6A2D69 /* EditorialComponents.swift */; };
 		D9A512739B1DA52463E23BA7 /* CoverArtworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F27ED4ED50AEB01C6F7E63 /* CoverArtworkView.swift */; };
 		0B10C1447347A5D6E4942C52 /* LibraryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E14DC8F958334E0F3226A35 /* LibraryModels.swift */; };
+		4D3A7C2BA102FFA7FAC7A0F2 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E710B4738559A53984F1320 /* KeychainStore.swift */; };
+		52AA18E8D1B27DC27B77B7E2 /* SpotifyAuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265AB2AC0D3B4BC2F1766113 /* SpotifyAuthManager.swift */; };
+		3DF0CF0FAC9F03FD47B0C5B1 /* SpotifyWebAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15411C41B5889034F3671BA5 /* SpotifyWebAPI.swift */; };
 		A1042F39917A6E000FC90917 /* SpotifyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67411525907B2F14F39D81F6 /* SpotifyService.swift */; };
 		DDCE1BAB29FD37EF78FFA927 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C19923BBD417E820218CB03 /* LibraryStore.swift */; };
 		B3C4609F80E8457BA40E60F8 /* LibraryHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 038D1F881C7775C37DFFCED8 /* LibraryHomeView.swift */; };
@@ -35,6 +38,9 @@
 		626D464C58B3BF9DCB6A2D69 /* EditorialComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorialComponents.swift; sourceTree = "<group>"; };
 		65F27ED4ED50AEB01C6F7E63 /* CoverArtworkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArtworkView.swift; sourceTree = "<group>"; };
 		6E14DC8F958334E0F3226A35 /* LibraryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModels.swift; sourceTree = "<group>"; };
+		0E710B4738559A53984F1320 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		265AB2AC0D3B4BC2F1766113 /* SpotifyAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyAuthManager.swift; sourceTree = "<group>"; };
+		15411C41B5889034F3671BA5 /* SpotifyWebAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyWebAPI.swift; sourceTree = "<group>"; };
 		67411525907B2F14F39D81F6 /* SpotifyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyService.swift; sourceTree = "<group>"; };
 		6C19923BBD417E820218CB03 /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		038D1F881C7775C37DFFCED8 /* LibraryHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryHomeView.swift; sourceTree = "<group>"; };
@@ -47,6 +53,7 @@
 		F1E44CBDB08C590A21445146 /* AddToCrateSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddToCrateSheet.swift; sourceTree = "<group>"; };
 		EC3144E6C5494BF1655CEF31 /* ProfileTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileTabView.swift; sourceTree = "<group>"; };
 		23FD7E6FE3567C5313A87C3F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AE4BD8B9BACC707E296454F9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -85,6 +92,7 @@
 				D7C71DD2EA6DFC3B072AE661 /* Resources */,
 				88F62D083F78B7BDC18C64FE /* Services */,
 				CEBE586C01397D056BE0413C /* Views */,
+				AE4BD8B9BACC707E296454F9 /* Info.plist */,
 			);
 			path = Crate;
 			sourceTree = "<group>";
@@ -127,6 +135,9 @@
 		88F62D083F78B7BDC18C64FE /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				0E710B4738559A53984F1320 /* KeychainStore.swift */,
+				265AB2AC0D3B4BC2F1766113 /* SpotifyAuthManager.swift */,
+				15411C41B5889034F3671BA5 /* SpotifyWebAPI.swift */,
 				67411525907B2F14F39D81F6 /* SpotifyService.swift */,
 				6C19923BBD417E820218CB03 /* LibraryStore.swift */,
 			);
@@ -280,6 +291,9 @@
 				D1C5B51D257E9B56D1443861 /* EditorialComponents.swift in Sources */,
 				D9A512739B1DA52463E23BA7 /* CoverArtworkView.swift in Sources */,
 				0B10C1447347A5D6E4942C52 /* LibraryModels.swift in Sources */,
+				4D3A7C2BA102FFA7FAC7A0F2 /* KeychainStore.swift in Sources */,
+				52AA18E8D1B27DC27B77B7E2 /* SpotifyAuthManager.swift in Sources */,
+				3DF0CF0FAC9F03FD47B0C5B1 /* SpotifyWebAPI.swift in Sources */,
 				A1042F39917A6E000FC90917 /* SpotifyService.swift in Sources */,
 				DDCE1BAB29FD37EF78FFA927 /* LibraryStore.swift in Sources */,
 				B3C4609F80E8457BA40E60F8 /* LibraryHomeView.swift in Sources */,
@@ -349,10 +363,11 @@
 				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Crate/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Crate;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -364,7 +379,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dit0o0o1.crate;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -379,10 +394,11 @@
 				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Crate/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Crate;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -394,7 +410,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dit0o0o1.crate;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

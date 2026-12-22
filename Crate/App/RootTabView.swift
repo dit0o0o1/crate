@@ -50,8 +50,28 @@ struct RootTabView: View {
             .sheet(item: $addDraft) { draft in
                 AddToCrateSheet(draft: draft)
             }
+            .onOpenURL { url in
+                handleIncomingURL(url)
+            }
 
-            if let banner = spotify.playbackBanner {
+            if spotify.isImportingLink {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .tint(.white)
+                        .scaleEffect(0.8)
+                    Text("Fetching from Spotify…")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Color(hex: 0x1F1B16, opacity: 0.92))
+                        .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 4)
+                )
+                .padding(.top, 8)
+            } else if let banner = spotify.playbackBanner {
                 Text(banner)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.white)
@@ -69,5 +89,22 @@ struct RootTabView: View {
             }
         }
         .preferredColorScheme(preferredScheme)
+    }
+
+    /// Handles `crate://import?url=<spotify_url>` from Apple Shortcuts / Share Sheet
+    /// or other apps.
+    private func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "crate" else { return }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+
+        let targetURL = components.queryItems?.first(where: { $0.name == "url" })?.value
+            ?? components.queryItems?.first(where: { $0.name == "text" })?.value
+        guard let targetURL, !targetURL.isEmpty else { return }
+
+        Task {
+            if let draft = await spotify.importFromSpotifyLink(targetURL, source: "Shared from Spotify") {
+                addDraft = draft
+            }
+        }
     }
 }
