@@ -9,6 +9,7 @@ enum CrateTab: Hashable {
 }
 
 struct RootTabView: View {
+    @Environment(\.modelContext) private var modelContext
     @Environment(SpotifyController.self) private var spotify
     @AppStorage("crate.themePreference") private var themeRaw: String = AppThemePreference.light.rawValue
 
@@ -53,6 +54,9 @@ struct RootTabView: View {
             toastOverlay
                 .padding(.bottom, 64)
                 .allowsHitTesting(false)
+        }
+        .task {
+            LibraryRepository.runOneTimeMigrations(in: modelContext)
         }
         .onOpenURL { url in
             handleIncomingURL(url)

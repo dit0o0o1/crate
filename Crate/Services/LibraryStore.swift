@@ -390,47 +390,89 @@ enum LibraryRepository {
         "Sunday Morning",
     ]
 
+    private static let sampleAlbumTitles: Set<String> = [
+        "Sketches for Dusk",
+        "After the Rain",
+        "Static & Drift",
+        "Coastal Echoes",
+        "Subterranean",
+        "Quiet Hours",
+        "The Architecture of Sound",
+        "Dust & Light",
+    ]
+
     /// Runs once on upgrade to remove Milestone 1 filler content while keeping
     /// all real albums, artists, songs, and custom shelves the user added.
+    @MainActor
     static func runOneTimeMigrations(in context: ModelContext) {
         let defaults = UserDefaults.standard
 
-        if !defaults.bool(forKey: "crate.purgedSampleFillerV1") {
-            purgeSampleFiller(in: context)
-            defaults.set(true, forKey: "crate.purgedSampleFillerV1")
+        if !defaults.bool(forKey: "crate.purgedSampleFillerV2") {
+            let ok = purgeSampleFiller(in: context)
+            if ok {
+                defaults.set(true, forKey: "crate.purgedSampleFillerV2")
+            }
         }
 
         backfillTrackURIs(in: context)
     }
 
-    static func purgeSampleFiller(in context: ModelContext) {
+    @discardableResult
+    @MainActor
+    static func purgeSampleFiller(in context: ModelContext) -> Bool {
         let albums = (try? context.fetch(FetchDescriptor<Album>())) ?? []
         var removedAnySampleAlbum = false
-        for album in albums where album.spotifyID == nil && sampleAlbumSeeds.contains(album.artworkSeed) {
-            for shelf in album.shelves {
+        var deletedAlbumIDs = Set<UUID>()
+
+        for album in albums {
+            let isMockSpotify = album.spotifyID?.hasPrefix("sp-") == true
+            let isSeededSample = album.spotifyID == nil && (
+                sampleAlbumSeeds.contains(album.artworkSeed) || sampleAlbumTitles.contains(album.title)
+            )
+            guard isMockSpotify || isSeededSample else { continue }
+
+            let attachedShelves = Array(album.shelves)
+            for shelf in attachedShelves {
                 removeAlbum(album, from: shelf)
             }
+            album.shelves.removeAll()
+            deletedAlbumIDs.insert(album.id)
             context.delete(album)
             removedAnySampleAlbum = true
         }
 
         let artists = (try? context.fetch(FetchDescriptor<ArtistEntry>())) ?? []
-        for artist in artists where artist.spotifyID == nil && sampleArtistSeeds.contains(artist.artworkSeed) {
-            context.delete(artist)
+        for artist in artists {
+            let isMock = artist.spotifyID?.hasPrefix("sp-") == true
+            let isSeeded = artist.spotifyID == nil && sampleArtistSeeds.contains(artist.artworkSeed)
+            if isMock || isSeeded {
+                context.delete(artist)
+            }
         }
 
         let songs = (try? context.fetch(FetchDescriptor<SongEntry>())) ?? []
-        for song in songs where song.spotifyID == nil && sampleSongSeeds.contains(song.artworkSeed) {
-            context.delete(song)
+        for song in songs {
+            let isMock = song.spotifyID?.hasPrefix("sp-") == true
+            let isSeeded = song.spotifyID == nil && sampleSongSeeds.contains(song.artworkSeed)
+            if isMock || isSeeded {
+                context.delete(song)
+            }
+        }
+
+        do {
+            try context.save()
+        } catch {
+            return false
         }
 
         // Remove default sample shelves ONLY if they hold no real user albums
         let shelves = (try? context.fetch(FetchDescriptor<Shelf>())) ?? []
-        for shelf in shelves where sampleShelfNames.contains(shelf.name) && shelf.albums.isEmpty {
-            context.delete(shelf)
+        for shelf in shelves where sampleShelfNames.contains(shelf.name) {
+            let hasRealAlbums = shelf.albums.contains { !deletedAlbumIDs.contains($0.id) }
+            if !hasRealAlbums {
+                context.delete(shelf)
+            }
         }
-
-        try? context.save()
 
         // Re-number remaining real albums cleanly starting from No. 001
         if removedAnySampleAlbum {
@@ -438,7 +480,13 @@ enum LibraryRepository {
             for (index, album) in remaining.enumerated() {
                 album.catalogNumber = index + 1
             }
-            try? context.save()
+        }
+
+        do {
+            try context.save()
+            return true
+        } catch {
+            return false
         }
     }
 
