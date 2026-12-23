@@ -1,9 +1,18 @@
-name: iOS Build
+name: iOS Build & IPA
 
 on:
   push:
     branches: [main]
+    paths:
+      - "Crate/**"
+      - "Crate.xcodeproj/**"
+      - ".github/workflows/ios-build.yml"
   pull_request:
+    paths:
+      - "Crate/**"
+      - "Crate.xcodeproj/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
 
 jobs:
   build:
@@ -15,13 +24,39 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Build Crate for iOS Simulator
+      - name: Inject optional Spotify Client ID secret
+        if: ${{ secrets.SPOTIFY_CLIENT_ID != '' }}
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+        run: |
+          /usr/libexec/PlistBuddy -c "Add :CrateSpotifyClientID string $SPOTIFY_CLIENT_ID" Crate/Info.plist 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :CrateSpotifyClientID $SPOTIFY_CLIENT_ID" Crate/Info.plist
+
+      - name: Build unsigned Crate.app for iOS device
         run: |
           set -o pipefail
           xcodebuild \
             -project Crate.xcodeproj \
             -scheme Crate \
-            -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             build | tail -n 120
+
+      - name: Package unsigned Crate.ipa (for Sideloadly / AltStore on Windows)
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/Crate.app build/ipa/Payload/Crate.app
+          cd build/ipa && zip -r -y ../Crate.ipa Payload
+          ls -lh ../Crate.ipa
+
+      - name: Upload Crate.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Crate-iOS-unsigned-ipa
+          path: build/Crate.ipa
+          retention-days: 30

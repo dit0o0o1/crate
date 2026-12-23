@@ -6,3 +6,12 @@ build/
 *.ipa
 *.dSYM.zip
 *.dSYM
+
+# Next.js PWA (web/)
+web/node_modules/
+web/.next/
+web/out/
+web/.env
+web/.env.local
+web/.env.*.local
+web/npm-debug.log*

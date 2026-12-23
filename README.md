@@ -1,42 +1,47 @@
-# Crate (iOS)
+# Crate — Private Music Library (iOS + PWA)
 
-A private, hand-curated music library for iOS—primarily for albums, with lighter cards for artists and songs. Warm editorial design with tactile record-shop details (paper grain, sliding vinyl sleeve, masking-tape tags, sticky-note whole-star ratings, and rubber-stamp discovery dates) plus an espresso **Listening Room** dark mode.
+A private, hand-curated music library for the albums, artists, and songs you truly love. Warm editorial design (*Warm Paper* light mode + *Listening Room* espresso dark mode) with tactile record-shop details (paper grain, animated sliding vinyl sleeve, masking-tape tags, sticky-note whole-star ratings, rubber-stamp discovery dates, and dotted-leader track lists).
+
+This monorepo contains both:
+- **`Crate/`** — Native **SwiftUI + SwiftData** iPhone app (iOS 17+).
+- **`web/`** — Full-screen installable **Next.js PWA + MongoDB Atlas backend** for sharing with close friends via Vercel (with instant auto-updates at \$0/year).
 
 > **Name note:** Working name is **Crate**, with **Canon** saved as the alternative.
-> **Spotify note:** Spotify Development Mode / Personal tier is intended for personal use (up to 5 approved users) and requires a Spotify Premium account to create an app. Check Spotify's policy before any public App Store release.
+> **Spotify note:** Spotify Development Mode / Personal tier supports up to **5 approved users** (add friends' names & Spotify emails under **User Management** in your Spotify Developer Dashboard). Check Spotify's policy before any public release.
 
-## Quick start on Mac
+---
 
-1. Clone or pull this repository:
-   ```bash
-   git clone https://github.com/dit0o0o1/crate-ios.git
-   cd crate-ios
-   open Crate.xcodeproj
+## Deploying the PWA on Vercel + MongoDB (for close friends)
+
+1. In [Vercel](https://vercel.com), click **Add New → Project** and import `dit0o0o1/crate-ios`.
+2. Set **Root Directory** to `web`.
+3. Add these **Environment Variables** in Vercel:
+   - `MONGODB_URI` — your MongoDB Atlas connection string
+   - `MONGODB_DB` — `crate` *(optional, defaults to `crate`)*
+   - `SPOTIFY_CLIENT_ID` — from your Spotify Developer Dashboard app
+   - `SPOTIFY_CLIENT_SECRET` — from your Spotify Developer Dashboard app
+   - `SESSION_SECRET` — any long random string (e.g. 32+ random characters)
+4. Deploy! Copy your live Vercel URL (e.g. `https://crate-xxx.vercel.app`).
+5. In [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) → your **Crate** app → **Settings → Redirect URIs**, add:
    ```
-   *(Already cloned? Run `git pull` inside `crate-ios` and press **⌘R** in Xcode.)*
-2. In Xcode, select the **Crate** target → **Signing & Capabilities** → pick your Apple ID under **Team**.
-3. Choose your iPhone (or a Simulator) and press **⌘R**.
+   https://<your-vercel-domain>/api/auth/spotify/callback
+   ```
+6. Add up to 4 close friends under **User Management** in your Spotify Developer Dashboard, send them your Vercel URL, and have them tap **Share → Add to Home Screen** in iPhone Safari for the full-screen standalone app!
 
-## Connecting your real Spotify account (Milestone 2)
+---
 
-1. Open [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) and sign in with your Spotify Premium account.
-2. Click **Create app**:
-   - **App name:** `Crate`
-   - **Redirect URI:** `crate-spotify-auth://callback`
-   - Check **Web API** and click **Save**.
-3. Open **Settings** on your new app and copy the **Client ID**.
-4. In Crate on your iPhone, go to **Profile → Spotify Integration**, paste the **Client ID**, and tap **Sign in with Spotify**.
+## Installing native SwiftUI updates from Windows 11 (`.ipa`)
 
-### Adding whatever you have open in Spotify
-- **What's playing now:** Swipe back to Crate (or pull down to refresh) and tap **+ Add** on the *Now playing / Recently played on Spotify* bar. Full album artwork and tracklist are fetched automatically.
-- **Anything open in Spotify (zero setup):** Tap **Share → Copy Link** in Spotify, switch to Crate, and tap **Paste** on Library Home or Search.
-- **Direct `Share → Add to Crate` inside Spotify's Share Sheet (optional 30-second Apple Shortcut):**
-  1. Open Apple's **Shortcuts** app on your iPhone → tap **+** → name it **Add to Crate**.
-  2. Tap the **ⓘ** info button at the bottom → turn on **Show in Share Sheet** (accepts URLs and Text).
-  3. Add one action: **URL** → set to `crate://import?url=` followed by **Shortcut Input**, then add **Open URLs**.
-  4. Now in Spotify, tapping **Share → Add to Crate** jumps straight to Crate's *Add to Crate* sheet with that album, artist, or song pre-filled.
+1. Open the **Actions** tab on GitHub (`dit0o0o1/crate-ios`) → **iOS Build & IPA**.
+2. Click the latest run (or click **Run workflow** to trigger one on demand) and download the **`Crate-iOS-unsigned-ipa`** artifact.
+3. Install `Crate.ipa` onto your USB-connected iPhone from Windows 11 using **Sideloadly** or **AltServer** (free Apple ID refreshes every 7 days).
+   - *(Optional: add `SPOTIFY_CLIENT_ID` under GitHub **Settings → Secrets and variables → Actions** so builds pre-fill your Client ID automatically.)*
 
-## What's built
+## Running native SwiftUI on Mac (Xcode)
 
-- **Milestone 1:** Editorial Library Home, All Albums (grid + list + sorting + monthly grouping), Album Detail (sliding vinyl, sticky-note whole-star rating, liner notes, masking-tape tags, rubber-stamp discovered date, dotted-leader tracks with favorite hearts), lightweight Artist & Song cards, Shelves, Search, Listening Room dark mode, and JSON backup export.
-- **Milestone 2:** Spotify OAuth 2.0 PKCE (`ASWebAuthenticationSession` + Keychain), live Now Playing / Recently Played, live Spotify catalog search with full album tracklist hydration, *Play on Spotify* (with automatic Spotify app fallback), zero-prompt Paste Spotify Link, and `crate://import` deep links (including `spotify.link` short links).
+```bash
+git clone https://github.com/dit0o0o1/crate-ios.git
+cd crate-ios
+open Crate.xcodeproj
+```
+Select the **Crate** target → **Signing & Capabilities** → pick your Apple ID under **Team**, choose your iPhone, and press **⌘R**.

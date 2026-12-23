@@ -61,7 +61,13 @@ final class SpotifyAuthManager: NSObject, ASWebAuthenticationPresentationContext
     private var activeSession: ASWebAuthenticationSession?
 
     var clientID: String {
-        get { KeychainStore.load(for: Keys.clientID) ?? "" }
+        get {
+            if let saved = KeychainStore.load(for: Keys.clientID), !saved.isEmpty {
+                return saved
+            }
+            let bundled = (Bundle.main.object(forInfoDictionaryKey: "CrateSpotifyClientID") as? String) ?? ""
+            return bundled.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         set {
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
