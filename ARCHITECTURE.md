@@ -26,7 +26,7 @@ This file summarizes **what is currently built and deployed** so a new conversat
 ## Current Tech Stack & Deployment
 - **Active workspace — `web/` (Installable PWA):**
   - **Framework:** Next.js 16 (App Router, TypeScript) + Vanilla CSS (`web/src/app/globals.css`).
-  - **Hosting:** Vercel (`Root Directory = web`, auto-deploys from `main` on `dit0o0o1/crate-ios`).
+  - **Hosting:** Vercel (`Root Directory = web`, auto-deploys from `main` on `dit0o0o1/crate`).
   - **Live URL:** `https://web-gold-eight-tjgv2d4i5j.vercel.app`
   - **Database:** MongoDB Atlas (AWS Frankfurt `eu-central-1` via Vercel integration; collections: `users`, `albums`, `artists`, `songs`, `shelves`, segregated per user by `userId: spotifyUserId`).
   - **Auth & Spotify:** Server-side Spotify OAuth 2.0 Authorization Code Flow + `HttpOnly` HMAC-SHA256 signed `crate_session` cookie. Redirect URI: `https://web-gold-eight-tjgv2d4i5j.vercel.app/api/auth/spotify/callback`.

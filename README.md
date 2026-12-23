@@ -1,10 +1,10 @@
-# Crate — Private Music Library (iOS + PWA)
+# Crate — Private Music Library
 
 A private, hand-curated music library for the albums, artists, and songs you truly love. Warm editorial design (*Warm Paper* light mode + *Listening Room* espresso dark mode) with tactile record-shop details (paper grain, animated sliding vinyl sleeve, masking-tape tags, sticky-note whole-star ratings, rubber-stamp discovery dates, and dotted-leader track lists).
 
 This monorepo contains both:
-- **`Crate/`** — Native **SwiftUI + SwiftData** iPhone app (iOS 17+).
 - **`web/`** — Full-screen installable **Next.js PWA + MongoDB Atlas backend** for sharing with close friends via Vercel (with instant auto-updates at \$0/year).
+- **`Crate/`** — Native **SwiftUI + SwiftData** iPhone app (iOS 17+, currently paused).
 
 > **Name note:** Working name is **Crate**, with **Canon** saved as the alternative.
 > **Spotify note:** Spotify Development Mode / Personal tier supports up to **5 approved users** (add friends' names & Spotify emails under **User Management** in your Spotify Developer Dashboard). Check Spotify's policy before any public release.
@@ -13,7 +13,7 @@ This monorepo contains both:
 
 ## Deploying the PWA on Vercel + MongoDB (for close friends)
 
-1. In [Vercel](https://vercel.com), click **Add New → Project** and import `dit0o0o1/crate-ios`.
+1. In [Vercel](https://vercel.com), click **Add New → Project** and import `dit0o0o1/crate`.
 2. Set **Root Directory** to `web`.
 3. Add these **Environment Variables** in Vercel:
    - `MONGODB_URI` — your MongoDB Atlas connection string
@@ -32,7 +32,7 @@ This monorepo contains both:
 
 ## Installing native SwiftUI updates from Windows 11 (`.ipa`)
 
-1. Open the **Actions** tab on GitHub (`dit0o0o1/crate-ios`) → **iOS Build & IPA**.
+1. Open the **Actions** tab on GitHub (`dit0o0o1/crate`) → **iOS Build & IPA**.
 2. Click the latest run (or click **Run workflow** to trigger one on demand) and download the **`Crate-iOS-unsigned-ipa`** artifact.
 3. Install `Crate.ipa` onto your USB-connected iPhone from Windows 11 using **Sideloadly** or **AltServer** (free Apple ID refreshes every 7 days).
    - *(Optional: add `SPOTIFY_CLIENT_ID` under GitHub **Settings → Secrets and variables → Actions** so builds pre-fill your Client ID automatically.)*
@@ -40,8 +40,8 @@ This monorepo contains both:
 ## Running native SwiftUI on Mac (Xcode)
 
 ```bash
-git clone https://github.com/dit0o0o1/crate-ios.git
-cd crate-ios
+git clone https://github.com/dit0o0o1/crate.git
+cd crate
 open Crate.xcodeproj
 ```
 Select the **Crate** target → **Signing & Capabilities** → pick your Apple ID under **Team**, choose your iPhone, and press **⌘R**.
