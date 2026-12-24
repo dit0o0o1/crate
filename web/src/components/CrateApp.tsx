@@ -28,6 +28,7 @@ import {
   blankDraft,
   draftFromSpotify,
   formatCatalog,
+  formatDuration,
   formatMonthYear,
 } from "@/lib/format";
 import type {
@@ -58,6 +59,7 @@ type SortOption = "dateAdded" | "dateDiscovered" | "rating" | "artist" | "releas
 type SubView =
   | { type: "root" }
   | { type: "allAlbums" }
+  | { type: "allArtists" }
   | { type: "album"; albumId: string }
   | { type: "shelf"; shelfId: string };
 
@@ -69,10 +71,15 @@ interface MeResponse {
 }
 
 export function CrateApp() {
-  const [theme, setTheme] = useState<ThemeMode>("light");
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = typeof window !== "undefined" && window.localStorage.getItem("crate.theme");
+    return saved === "dark" || saved === "system" ? saved : "light";
+  });
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [authErrorBanner, setAuthErrorBanner] = useState<string | null>(null);
+  const [authErrorBanner] = useState(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("authError")
+  );
 
   const [library, setLibrary] = useState<LibraryPayload>({
     albums: [],
@@ -113,7 +120,8 @@ export function CrateApp() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchTag, setSearchTag] = useState<string | null>(null);
   const [spotifyResults, setSpotifyResults] = useState<SpotifyCatalogItem[]>([]);
-  const [searchingSpotify, setSearchingSpotify] = useState(false);
+  const [resultsQuery, setResultsQuery] = useState("");
+  const searchingSpotify = !!searchQuery.trim() && searchQuery.trim() !== resultsQuery;
   const [hydratingId, setHydratingId] = useState<string | null>(null);
 
   // Toast
@@ -126,22 +134,13 @@ export function CrateApp() {
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Register minimal PWA service worker & load saved theme
+  // Register minimal PWA service worker
   useEffect(() => {
-    const saved = window.localStorage.getItem("crate.theme") as ThemeMode | null;
-    if (saved === "light" || saved === "dark" || saved === "system") {
-      setTheme(saved);
-    }
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
-    const params = new URLSearchParams(window.location.search);
-    const err = params.get("authError");
-    if (err) {
-      setAuthErrorBanner(err);
-      window.history.replaceState({}, "", "/");
-    }
-  }, []);
+    if (authErrorBanner) window.history.replaceState({}, "", "/");
+  }, [authErrorBanner]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -210,26 +209,20 @@ export function CrateApp() {
   useEffect(() => {
     if (!me?.authenticated || searchScope !== "spotify") return;
     const trimmed = searchQuery.trim();
-    if (!trimmed) {
-      setSpotifyResults([]);
-      setSearchingSpotify(false);
-      return;
-    }
-    setSearchingSpotify(true);
+    if (!trimmed) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/spotify/search?q=${encodeURIComponent(trimmed)}`, {
           signal: controller.signal,
         });
-        if (res.ok) {
-          const data = (await res.json()) as { items: SpotifyCatalogItem[] };
-          setSpotifyResults(data.items || []);
-        }
+        if (!res.ok) throw new Error();
+        const data = (await res.json()) as { items: SpotifyCatalogItem[] };
+        if (!controller.signal.aborted) setSpotifyResults(data.items || []);
       } catch {
-        // Ignore aborted requests
+        if (!controller.signal.aborted) setSpotifyResults([]);
       } finally {
-        if (!controller.signal.aborted) setSearchingSpotify(false);
+        if (!controller.signal.aborted) setResultsQuery(trimmed);
       }
     }, 300);
     return () => {
@@ -253,11 +246,16 @@ export function CrateApp() {
       .map(([tag]) => tag);
   }, [library]);
 
-  const uniqueArtistCount = useMemo(() => {
-    const set = new Set<string>();
-    library.albums.forEach((a) => set.add(a.artistName.toLowerCase()));
-    library.artists.forEach((a) => set.add(a.name.toLowerCase()));
-    return set.size;
+  const artistNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const name of [
+      ...library.songs.map((song) => song.artistName),
+      ...library.albums.map((album) => album.artistName),
+      ...library.artists.map((artist) => artist.name),
+    ]) {
+      if (name.trim()) names.set(name.trim().toLowerCase(), name.trim());
+    }
+    return [...names.values()].sort((a, b) => a.localeCompare(b));
   }, [library]);
 
   const favoriteTrackCount = useMemo(() => {
@@ -428,24 +426,35 @@ export function CrateApp() {
     showToast(`Saved “${created.title}” as Crate ${formatCatalog(created.catalogNumber)}`);
   };
 
+  // Serialize full track-list writes so rapid taps persist in the order made.
+  const albumWrites = useRef(new Map<string, Promise<void>>());
   const updateAlbum = async (id: string, patch: Partial<AlbumItem>) => {
     // Optimistic update
     setLibrary((prev) => ({
       ...prev,
       albums: prev.albums.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     }));
-    const res = await fetch(`/api/albums/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
+    const previous = albumWrites.current.get(id) ?? Promise.resolve();
+    const write = previous.then(async () => {
+      const res = await fetch(`/api/albums/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error();
       const updated = (await res.json()) as AlbumItem;
-      setLibrary((prev) => ({
-        ...prev,
-        albums: prev.albums.map((a) => (a.id === id ? updated : a)),
-      }));
-    }
+      if (albumWrites.current.get(id) === write) {
+        setLibrary((prev) => ({
+          ...prev,
+          albums: prev.albums.map((a) => (a.id === id ? updated : a)),
+        }));
+      }
+    }).catch(() => {
+      showToast("Couldn’t save album changes. Please try again.");
+    });
+    albumWrites.current.set(id, write);
+    await write;
+    if (albumWrites.current.get(id) === write) albumWrites.current.delete(id);
   };
 
   const deleteAlbum = async (id: string) => {
@@ -587,6 +596,53 @@ export function CrateApp() {
   });
 
   // MARK: - Render subviews & tabs
+
+  const browseTag = (tag: string) => {
+    setArtistModalName(null);
+    setSongModalId(null);
+    setSubView({ type: "root" });
+    setTab("search");
+    setSearchScope("crate");
+    setSearchQuery("");
+    setSearchTag(tag);
+    window.scrollTo(0, 0);
+  };
+
+  const changeTag = async (tag: string, replacement: string | null) => {
+    try {
+      const response = await fetch("/api/tags", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tag, replacement }),
+      });
+      if (!response.ok) throw new Error();
+      await loadLibrary();
+      setSearchTag((current) => current === tag ? replacement : current);
+      setAllAlbumsTag((current) => current === tag ? replacement : current);
+    } catch {
+      showToast("Couldn’t update tags. Please try again.");
+    }
+  };
+
+  const renderArtist = (name: string) => {
+    const saved = library.artists.find((a) => a.name.toLowerCase() === name.toLowerCase());
+    return (
+      <button
+        key={name}
+        type="button"
+        className="btn-plain"
+        onClick={() => setArtistModalName(name)}
+        style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0", textAlign: "left" }}
+      >
+        <ArtistPortrait name={name} imageURL={saved?.imageURL} seed={saved?.artworkSeed || name} size={44} />
+        <div style={{ flex: 1 }}>
+          <div className="serif-tile">{name}</div>
+          <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>Artist</div>
+        </div>
+        <ChevronRight size={15} color="var(--ink-tertiary)" />
+      </button>
+    );
+  };
 
   const renderLibraryTab = () => {
     const isEmpty =
@@ -797,6 +853,19 @@ export function CrateApp() {
           </div>
         ) : (
           <>
+            <div className="screen-pad" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button className="btn-outline" onClick={() => {
+                setSubView({ type: "allArtists" });
+                window.scrollTo(0, 0);
+              }}>All artists ({artistNames.length}) <ArrowRight size={14} /></button>
+              <button className="btn-outline" onClick={() => {
+                setSearchQuery("");
+                setSearchTag(null);
+                setSearchScope("crate");
+                setTab("search");
+                window.scrollTo(0, 0);
+              }}>Tags ({allTags.length}) <ArrowRight size={14} /></button>
+            </div>
             {library.albums.length > 0 && (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div className="screen-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -962,7 +1031,7 @@ export function CrateApp() {
                       Browse All Albums
                     </div>
                     <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)", marginTop: "2px" }}>
-                      {library.albums.length} {library.albums.length === 1 ? "album" : "albums"} · {uniqueArtistCount} {uniqueArtistCount === 1 ? "artist" : "artists"}
+                      {library.albums.length} {library.albums.length === 1 ? "album" : "albums"} · {artistNames.length} {artistNames.length === 1 ? "artist" : "artists"}
                     </div>
                   </div>
                   <div
@@ -997,7 +1066,7 @@ export function CrateApp() {
           case "dateAdded":
             return b.addedAt.localeCompare(a.addedAt);
           case "dateDiscovered":
-            return b.discoveredAt.localeCompare(a.discoveredAt);
+            return (b.discoveredAt ?? "").localeCompare(a.discoveredAt ?? "");
           case "rating":
             return b.rating - a.rating || b.addedAt.localeCompare(a.addedAt);
           case "artist":
@@ -1014,7 +1083,8 @@ export function CrateApp() {
     if (groupsByMonth) {
       const map = new Map<string, AlbumItem[]>();
       for (const album of filtered) {
-        const key = formatMonthYear(sortOption === "dateDiscovered" ? album.discoveredAt : album.addedAt);
+        const date = sortOption === "dateDiscovered" ? album.discoveredAt : album.addedAt;
+        const key = date ? formatMonthYear(date, sortOption === "dateDiscovered" ? "UTC" : undefined) : "Discovery date unknown";
         if (!map.has(key)) map.set(key, []);
         map.get(key)!.push(album);
       }
@@ -1458,7 +1528,7 @@ export function CrateApp() {
         tagOk &&
         (s.title.toLowerCase().includes(q) ||
           s.artistName.toLowerCase().includes(q) ||
-          s.albumTitle.toLowerCase().includes(q))
+          s.albumTitle.toLowerCase().includes(q) || s.tags.some((tag) => tag.includes(q)))
       );
     });
 
@@ -1472,9 +1542,6 @@ export function CrateApp() {
             : []
         );
 
-    const artistNames = Array.from(
-      new Set([...library.artists.map((a) => a.name), ...library.albums.map((a) => a.artistName)])
-    ).sort();
     const matchingArtists = artistNames.filter((name) => {
       if (searchTag) {
         const savedMatch = library.artists
@@ -1486,7 +1553,9 @@ export function CrateApp() {
         if (!savedMatch && !albumMatch) return false;
       }
       if (!q) return Boolean(searchTag);
-      return name.toLowerCase().includes(q);
+      return name.toLowerCase().includes(q) || library.artists.some(
+        (artist) => artist.name.toLowerCase() === name.toLowerCase() && artist.tags.some((tag) => tag.includes(q))
+      );
     });
 
     return (
@@ -1549,9 +1618,10 @@ export function CrateApp() {
         {searchScope === "crate" ? (
           <>
             {searchTag && (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <span style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>Tag:</span>
                 <TapeTag text={searchTag} selected removable onClick={() => setSearchTag(null)} />
+                <TagActions tag={searchTag} tags={allTags} onChange={changeTag} />
               </div>
             )}
 
@@ -1559,6 +1629,7 @@ export function CrateApp() {
               <>
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                   <SectionRuleHeader title="Browse by Tag" />
+                  <small>Tags group albums, artists and songs across your library. Shelves hold handpicked albums. Select a tag to browse, rename or remove it.</small>
                   {allTags.length === 0 ? (
                     <div style={{ fontSize: "0.82rem", color: "var(--ink-tertiary)" }}>
                       Tags you add to albums, artists, or songs will appear here.
@@ -1679,25 +1750,7 @@ export function CrateApp() {
                     {matchingArtists.length > 0 && (
                       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                         <SectionRuleHeader title="Artists" />
-                        {matchingArtists.map((name) => {
-                          const saved = library.artists.find((a) => a.name.toLowerCase() === name.toLowerCase());
-                          return (
-                            <button
-                              key={name}
-                              type="button"
-                              className="btn-plain"
-                              onClick={() => setArtistModalName(name)}
-                              style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0", textAlign: "left" }}
-                            >
-                              <ArtistPortrait name={name} imageURL={saved?.imageURL} seed={saved?.artworkSeed || name} size={44} />
-                              <div style={{ flex: 1 }}>
-                                <div className="serif-tile">{name}</div>
-                                <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>Artist</div>
-                              </div>
-                              <ChevronRight size={15} color="var(--ink-tertiary)" />
-                            </button>
-                          );
-                        })}
+                        {matchingArtists.map(renderArtist)}
                       </div>
                     )}
                   </>
@@ -1734,7 +1787,9 @@ export function CrateApp() {
                 No Spotify results for “{searchQuery}”.
               </div>
             ) : (
-              spotifyResults.map((item) => (
+              spotifyResults.map((item) => item.kind === "album" ? (
+                <SpotifyAlbumResult key={item.id} item={item} onAdd={(album) => setAddDraft(draftFromSpotify(album, "Found on Spotify"))} />
+              ) : (
                 <div key={`${item.kind}-${item.id}`} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0" }}>
                   {item.kind === "artist" ? (
                     <ArtistPortrait name={item.title} imageURL={item.artworkURL} seed={item.artworkSeed} size={48} />
@@ -1784,7 +1839,7 @@ export function CrateApp() {
           {[
             { v: library.albums.length, l: "Albums" },
             { v: library.shelves.length, l: "Shelves" },
-            { v: library.artists.length, l: "Artists" },
+            { v: artistNames.length, l: "Artists" },
             { v: favoriteTrackCount, l: "Favorites" },
           ].map((s) => (
             <div key={s.l}>
@@ -1952,11 +2007,23 @@ export function CrateApp() {
           onBack={() => setSubView({ type: "root" })}
           onOpenArtist={(name) => setArtistModalName(name)}
           onPlay={playOnSpotify}
+          onBrowseTag={browseTag}
           onUpdateAlbum={updateAlbum}
           onDeleteAlbum={deleteAlbum}
           onToggleShelf={toggleAlbumOnShelf}
           onCreateShelf={(name) => createShelf(name)}
         />
+      );
+    }
+    if (subView.type === "allArtists") {
+      return (
+        <div className="screen-pad" style={{ display: "grid", gap: 12 }}>
+          <button className="btn-plain" style={{ justifySelf: "start" }} onClick={() => setSubView({ type: "root" })}>
+            <ChevronLeft size={15} /> Library
+          </button>
+          <h2 className="serif-title2">All artists ({artistNames.length})</h2>
+          {artistNames.map(renderArtist)}
+        </div>
       );
     }
     if (subView.type === "allAlbums") {
@@ -2042,9 +2109,10 @@ export function CrateApp() {
               rating: 0,
               notes: "",
               tags: [],
-              discoveredAt: new Date().toISOString(),
+              discoveredAt: null,
             })
           }
+          onBrowseTag={browseTag}
           onUpdateArtist={updateArtist}
           onOpenInSpotify={openInSpotify}
         />
@@ -2054,6 +2122,7 @@ export function CrateApp() {
         <SongCardModal
           song={activeSongModal}
           onClose={() => setSongModalId(null)}
+          onBrowseTag={browseTag}
           onUpdateSong={updateSong}
           onDeleteSong={deleteSong}
           onPlay={playOnSpotify}
@@ -2281,5 +2350,105 @@ function WelcomeSignInScreen({
       </main>
       {toast && <div className="crate-toast">{toast}</div>}
     </div>
+  );
+}
+
+function SpotifyAlbumResult({ item, onAdd }: {
+  item: SpotifyCatalogItem;
+  onAdd: (album: SpotifyCatalogItem) => void;
+}) {
+  const [album, setAlbum] = useState(item);
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function open(add: boolean) {
+    if (!add && expanded) {
+      setExpanded(false);
+      return;
+    }
+    setFailed(false);
+    setLoading(true);
+    try {
+      let full = album;
+      if (!full.tracks.length) {
+        const response = await fetch(`/api/spotify/hydrate?kind=album&id=${encodeURIComponent(item.id)}`);
+        if (!response.ok) throw new Error();
+        full = await response.json();
+        setAlbum(full);
+      }
+      if (add) onAdd(full);
+      else setExpanded(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <button className="btn-plain" disabled={loading} aria-expanded={expanded}
+          style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0, textAlign: "left" }}
+          onClick={() => open(false)}>
+          <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={48} radius={5} />
+          <span style={{ minWidth: 0 }}>
+            <span className="serif-tile" style={{ display: "block" }}>{item.title}</span>
+            <small style={{ color: "var(--ink-secondary)" }}>{item.artistName} · Album</small>
+            <small style={{ display: "block", color: "var(--accent)" }}>
+              {loading ? "Loading…" : expanded ? "Hide tracks" : "View tracks"}
+            </small>
+          </span>
+        </button>
+        <button className="btn-primary" style={{ padding: "6px 12px", fontSize: "0.78rem" }}
+          disabled={loading} onClick={() => open(true)}><Plus size={13} /> Add</button>
+      </div>
+      {failed && <small role="alert">Couldn’t load tracks. Tap again to retry.</small>}
+      {expanded && (
+        <div className="paper-card" style={{ padding: 12, marginTop: 8, fontSize: "0.85rem" }}>
+          {!album.tracks.length && "No tracks listed on Spotify."}
+          {album.tracks.map((track, i) => (
+            <div className="track-row" key={i}>
+              <span className="mono-label">{i + 1}</span>
+              <span>{track.title}</span>
+              <span className="dotted-leader" />
+              <span>{formatDuration(track.durationSeconds)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TagActions({ tag, tags, onChange }: {
+  tag: string;
+  tags: string[];
+  onChange: (tag: string, replacement: string | null) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function apply(next: string | null) {
+    setBusy(true);
+    try {
+      await onChange(tag, next);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button className="btn-plain" disabled={busy} onClick={() => {
+        const next = window.prompt("Rename this tag across your library", tag)?.trim().toLowerCase();
+        if (!next || next === tag) return;
+        if (tags.includes(next) && !window.confirm(`Merge “${tag}” into “${next}”?`)) return;
+        void apply(next);
+      }}>Rename</button>
+      <button className="btn-plain" disabled={busy} onClick={() => {
+        if (window.confirm(`Remove “${tag}” from all albums, artists and songs? Your music will stay in Crate.`)) {
+          void apply(null);
+        }
+      }}>Remove</button>
+    </>
   );
 }

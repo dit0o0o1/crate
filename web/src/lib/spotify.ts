@@ -180,7 +180,7 @@ interface SpotifyAlbumTrackDTO {
   duration_ms: number;
 }
 interface SpotifyFullAlbumDTO extends SpotifySimpleAlbumDTO {
-  tracks?: { items: SpotifyAlbumTrackDTO[] };
+  tracks?: { items: SpotifyAlbumTrackDTO[]; next?: string | null };
 }
 interface SpotifyTrackDTO {
   id: string;
@@ -333,6 +333,16 @@ export async function searchSpotify(query: string, accessToken: string): Promise
 export async function fetchSpotifyAlbum(id: string, accessToken: string): Promise<SpotifyCatalogItem> {
   const dto = await spotifyGet<SpotifyFullAlbumDTO>(`/albums/${encodeURIComponent(id)}`, accessToken);
   if (!dto) throw new Error("Album not found on Spotify");
+  const tracks = dto.tracks;
+  while (tracks?.next) {
+    const page = await spotifyGet<NonNullable<SpotifyFullAlbumDTO["tracks"]>>(
+      `/albums/${encodeURIComponent(id)}/tracks?limit=50&offset=${tracks.items.length}`,
+      accessToken
+    );
+    if (!page?.items.length) throw new Error("Could not load all album tracks");
+    tracks.items.push(...page.items);
+    tracks.next = page.next;
+  }
   return mapFullAlbum(dto);
 }
 

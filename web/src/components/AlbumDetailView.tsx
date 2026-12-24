@@ -16,11 +16,13 @@ import {
   formatShortDate,
   formatTotalMinutes,
   paletteForSeed,
+  discoveryDate,
   toDateInputValue,
 } from "@/lib/format";
 import type { AlbumItem, ShelfItem, TrackItem } from "@/lib/types";
 import {
   DiscoveredStamp,
+  DiscoveryField,
   InteractiveStars,
   SectionRuleHeader,
   StickyRatingNote,
@@ -34,6 +36,7 @@ export function AlbumDetailView({
   onBack,
   onOpenArtist,
   onPlay,
+  onBrowseTag,
   onUpdateAlbum,
   onDeleteAlbum,
   onToggleShelf,
@@ -44,6 +47,7 @@ export function AlbumDetailView({
   onBack: () => void;
   onOpenArtist: (artistName: string) => void;
   onPlay: (title: string, artist: string, spotifyURI?: string | null) => void;
+  onBrowseTag: (tag: string) => void;
   onUpdateAlbum: (id: string, patch: Partial<AlbumItem>) => Promise<void>;
   onDeleteAlbum: (id: string) => Promise<void>;
   onToggleShelf: (shelf: ShelfItem, albumId: string) => Promise<void>;
@@ -71,14 +75,15 @@ export function AlbumDetailView({
 
   const palette = paletteForSeed(album.artworkSeed);
   const containingShelves = shelves.filter((s) => s.albumIds.includes(album.id));
-  const sortedTracks = [...album.tracks].sort((a, b) => a.number - b.number);
-  const totalSeconds = sortedTracks.reduce((acc, t) => acc + t.durationSeconds, 0);
-  const favCount = sortedTracks.filter((t) => t.isFavorite).length;
+  // Spotify restarts track numbers on each disc. Preserve the imported sequence.
+  const tracks = album.tracks;
+  const totalSeconds = tracks.reduce((acc, t) => acc + t.durationSeconds, 0);
+  const favCount = tracks.filter((t) => t.isFavorite).length;
 
   const metaParts: string[] = [];
   if (album.releaseYear > 0) metaParts.push(String(album.releaseYear));
-  if (sortedTracks.length > 0) {
-    metaParts.push(`${sortedTracks.length} ${sortedTracks.length === 1 ? "track" : "tracks"}`);
+  if (tracks.length > 0) {
+    metaParts.push(`${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}`);
     if (totalSeconds > 0) metaParts.push(formatTotalMinutes(totalSeconds));
   }
 
@@ -117,7 +122,7 @@ export function AlbumDetailView({
     const secs = parts.length === 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])
       ? parts[0] * 60 + parts[1]
       : 0;
-    const nextNumber = (sortedTracks[sortedTracks.length - 1]?.number ?? 0) + 1;
+    const nextNumber = (tracks[tracks.length - 1]?.number ?? 0) + 1;
     const track: TrackItem = {
       id: `${Date.now()}-${nextNumber}`,
       number: nextNumber,
@@ -140,7 +145,7 @@ export function AlbumDetailView({
       rating: editRating,
       notes: editNotes.trim(),
       tags: editTags,
-      discoveredAt: new Date(`${editDiscovered}T12:00:00Z`).toISOString(),
+      discoveredAt: discoveryDate(editDiscovered),
     });
     setShowEditSheet(false);
   };
@@ -387,7 +392,7 @@ export function AlbumDetailView({
         {/* Masking-tape tags */}
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
           {album.tags.map((tag) => (
-            <TapeTag key={tag} text={tag} />
+            <TapeTag key={tag} text={tag} onClick={() => onBrowseTag(tag)} />
           ))}
           {addingTag ? (
             <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
@@ -442,7 +447,7 @@ export function AlbumDetailView({
                 onClick={() => setAddingTrack((v) => !v)}
                 style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}
               >
-                {sortedTracks.length === 0 ? "+ Add" : `${favCount} favorite`}
+                {tracks.length === 0 ? "+ Add" : `${favCount} favorite`}
               </button>
             }
           />
@@ -469,19 +474,19 @@ export function AlbumDetailView({
             </div>
           )}
 
-          {sortedTracks.length === 0 ? (
+          {tracks.length === 0 ? (
             <div style={{ fontSize: "0.88rem", color: "var(--ink-tertiary)" }}>
               No tracks listed yet. Tap “+ Add” to list standout tracks.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              {sortedTracks.map((track) => (
+              {tracks.map((track, index) => (
                 <div key={track.id} className="track-row">
                   <span
                     className="mono-label"
                     style={{ fontSize: "0.74rem", color: "var(--ink-tertiary)", width: "22px", flexShrink: 0 }}
                   >
-                    {String(track.number).padStart(2, "0")}
+                    {String(index + 1).padStart(2, "0")}
                   </span>
                   <button
                     type="button"
@@ -489,7 +494,7 @@ export function AlbumDetailView({
                     onClick={() => onPlay(track.title, album.artistName, track.spotifyURI)}
                     style={{
                       fontSize: "0.92rem",
-                      fontWeight: track.isFavorite ? 600 : 400,
+                      fontWeight: 400,
                       textAlign: "left",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -505,7 +510,7 @@ export function AlbumDetailView({
                       style={{
                         fontSize: "0.85rem",
                         fontVariantNumeric: "tabular-nums",
-                        fontWeight: track.isFavorite ? 600 : 400,
+                        fontWeight: 400,
                         color: track.isFavorite ? "var(--ink)" : "var(--ink-secondary)",
                         flexShrink: 0,
                       }}
@@ -516,6 +521,7 @@ export function AlbumDetailView({
                   <button
                     type="button"
                     className="btn-plain"
+                    aria-pressed={track.isFavorite}
                     aria-label={track.isFavorite ? `Unfavorite ${track.title}` : `Favorite ${track.title}`}
                     onClick={() => toggleFavoriteTrack(track)}
                     style={{ padding: "2px 0 2px 4px", display: "inline-flex", flexShrink: 0 }}
@@ -672,16 +678,7 @@ export function AlbumDetailView({
                 </div>
               </div>
 
-              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span className="small-caps-label">Discovered</span>
-                <input
-                  type="date"
-                  className="crate-input"
-                  style={{ width: "auto" }}
-                  value={editDiscovered}
-                  onChange={(e) => setEditDiscovered(e.target.value)}
-                />
-              </label>
+              <DiscoveryField value={editDiscovered} onChange={setEditDiscovered} />
             </div>
           </div>
         </div>

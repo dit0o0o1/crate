@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     rating?: number;
     notes?: string;
     tags?: string[];
-    discoveredAt?: string;
+    discoveredAt?: string | null;
   };
 
   const title = (body.title || "").trim();
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     isFavorite: true,
     notes: (body.notes || "").trim(),
     tags: normalizeTags(body.tags || []),
-    discoveredAt: body.discoveredAt || now,
+    discoveredAt: body.discoveredAt || null,
     addedAt: now,
     updatedAt: now,
   };

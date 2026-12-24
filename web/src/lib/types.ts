@@ -24,7 +24,7 @@ export interface AlbumItem {
   rating: number; // Whole stars only: 0 = unrated, 1..5
   notes: string;
   tags: string[];
-  discoveredAt: string; // ISO 8601
+  discoveredAt: string | null; // ISO 8601
   addedAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
   tracks: TrackItem[];
@@ -41,7 +41,7 @@ export interface ArtistItem {
   rating: number;
   notes: string;
   tags: string[];
-  discoveredAt: string;
+  discoveredAt: string | null;
   addedAt: string;
   updatedAt: string;
 }
@@ -62,7 +62,7 @@ export interface SongItem {
   isFavorite: boolean;
   notes: string;
   tags: string[];
-  discoveredAt: string;
+  discoveredAt: string | null;
   addedAt: string;
   updatedAt: string;
 }

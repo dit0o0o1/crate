@@ -2,12 +2,13 @@
 
 import React, { useState } from "react";
 import { Heart, Music2, Play, Plus } from "lucide-react";
-import { formatDuration, formatShortDate } from "@/lib/format";
+import { discoveryDate, toDateInputValue, formatDuration, formatShortDate } from "@/lib/format";
 import type { AlbumItem, ArtistItem, ShelfItem, SongItem } from "@/lib/types";
 import {
   ArtistPortrait,
   CoverArtwork,
   DiscoveredStamp,
+  DiscoveryField,
   InteractiveStars,
   SectionRuleHeader,
   TapeTag,
@@ -21,6 +22,7 @@ export function ArtistCardModal({
   onClose,
   onOpenAlbum,
   onSaveNewArtist,
+  onBrowseTag,
   onUpdateArtist,
   onOpenInSpotify,
 }: {
@@ -31,9 +33,11 @@ export function ArtistCardModal({
   onClose: () => void;
   onOpenAlbum: (album: AlbumItem) => void;
   onSaveNewArtist: (name: string) => Promise<void>;
+  onBrowseTag: (tag: string) => void;
   onUpdateArtist: (id: string, patch: Partial<ArtistItem>) => Promise<void>;
   onOpenInSpotify: (label: string, uri?: string | null) => void;
 }) {
+  const [date, setDate] = useState("");
   const [editing, setEditing] = useState(false);
   const [editNotes, setEditNotes] = useState(artistEntry?.notes ?? "");
   const [editTags, setEditTags] = useState<string[]>(artistEntry?.tags ?? []);
@@ -85,10 +89,11 @@ export function ArtistCardModal({
                 inkColor="var(--ink)"
               />
 
+              <DiscoveredStamp date={artistEntry.discoveredAt} />
               {artistEntry.tags.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "center" }}>
                   {artistEntry.tags.map((tag) => (
-                    <TapeTag key={tag} text={tag} />
+                    <TapeTag key={tag} text={tag} onClick={() => onBrowseTag(tag)} />
                   ))}
                 </div>
               )}
@@ -182,6 +187,7 @@ export function ArtistCardModal({
           {editing && artistEntry && (
             <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "10px" }}>
               <SectionRuleHeader title="Edit Artist Note" />
+              <DiscoveryField value={date} onChange={setDate} />
               <textarea
                 className="crate-textarea"
                 placeholder="Why you love this artist…"
@@ -233,11 +239,12 @@ export function ArtistCardModal({
                 style={{ flex: 1 }}
                 onClick={async () => {
                   if (editing) {
-                    await onUpdateArtist(artistEntry.id, { notes: editNotes, tags: editTags });
+                    await onUpdateArtist(artistEntry.id, { notes: editNotes, tags: editTags, discoveredAt: discoveryDate(date) });
                     setEditing(false);
                   } else {
                     setEditNotes(artistEntry.notes);
                     setEditTags(artistEntry.tags);
+                    setDate(toDateInputValue(artistEntry.discoveredAt));
                     setEditing(true);
                   }
                 }}
@@ -255,16 +262,19 @@ export function ArtistCardModal({
 export function SongCardModal({
   song,
   onClose,
+  onBrowseTag,
   onUpdateSong,
   onDeleteSong,
   onPlay,
 }: {
   song: SongItem;
   onClose: () => void;
+  onBrowseTag: (tag: string) => void;
   onUpdateSong: (id: string, patch: Partial<SongItem>) => Promise<void>;
   onDeleteSong: (id: string) => Promise<void>;
   onPlay: (title: string, artist: string, uri?: string | null) => void;
 }) {
+  const [date, setDate] = useState("");
   const [editing, setEditing] = useState(false);
   const [editNotes, setEditNotes] = useState(song.notes);
   const [editTags, setEditTags] = useState<string[]>(song.tags);
@@ -326,7 +336,7 @@ export function SongCardModal({
           {song.tags.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "center" }}>
               {song.tags.map((t) => (
-                <TapeTag key={t} text={t} />
+                <TapeTag key={t} text={t} onClick={() => onBrowseTag(t)} />
               ))}
             </div>
           )}
@@ -350,6 +360,7 @@ export function SongCardModal({
           {editing && (
             <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "10px" }}>
               <SectionRuleHeader title="Edit Note & Tags" />
+              <DiscoveryField value={date} onChange={setDate} />
               <textarea
                 className="crate-textarea"
                 placeholder="Why I love this song…"
@@ -400,11 +411,12 @@ export function SongCardModal({
               style={{ flex: 1 }}
               onClick={async () => {
                 if (editing) {
-                  await onUpdateSong(song.id, { notes: editNotes, tags: editTags });
+                  await onUpdateSong(song.id, { notes: editNotes, tags: editTags, discoveredAt: discoveryDate(date) });
                   setEditing(false);
                 } else {
                   setEditNotes(song.notes);
                   setEditTags(song.tags);
+                  setDate(toDateInputValue(song.discoveredAt));
                   setEditing(true);
                 }
               }}

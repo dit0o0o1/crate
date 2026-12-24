@@ -20,7 +20,9 @@ export async function PATCH(
   if (typeof body.rating === "number") update.rating = Math.min(5, Math.max(0, Math.round(body.rating)));
   if (typeof body.notes === "string") update.notes = body.notes.trim();
   if (Array.isArray(body.tags)) update.tags = normalizeTags(body.tags);
-  if (typeof body.discoveredAt === "string") update.discoveredAt = body.discoveredAt;
+  if (body.discoveredAt === null || typeof body.discoveredAt === "string") {
+    update.discoveredAt = body.discoveredAt || null;
+  }
   if (Array.isArray(body.tracks)) update.tracks = body.tracks;
 
   const db = await getDb();

@@ -51,24 +51,29 @@ export function formatShortDate(iso: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-export function formatMonthYear(iso: string): string {
+export function formatMonthYear(iso: string, timeZone?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  return d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone });
 }
 
 export function formatStampDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "00·00·00";
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yy = String(d.getFullYear()).slice(-2);
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const yy = String(d.getUTCFullYear()).slice(-2);
   return `${dd}·${mm}·${yy}`;
 }
 
-export function toDateInputValue(iso: string): string {
+export function discoveryDate(value: string): string | null {
+  return value ? new Date(`${value}T12:00:00Z`).toISOString() : null;
+}
+
+export function toDateInputValue(iso?: string | null): string {
+  if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return new Date().toISOString().slice(0, 10);
+  if (Number.isNaN(d.getTime())) return "";
   return d.toISOString().slice(0, 10);
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Calendar, CheckCircle2, Circle, Plus, Radio, X } from "lucide-react";
+import { CheckCircle2, Circle, Plus, Radio, X } from "lucide-react";
 import {
   normalizeTags,
   type AddItemDraft,
@@ -11,8 +11,8 @@ import {
   type ShelfItem,
   type SongItem,
 } from "@/lib/types";
-import { toDateInputValue } from "@/lib/format";
-import { ArtistPortrait, CoverArtwork, InteractiveStars, TapeTag } from "./EditorialUI";
+import { discoveryDate } from "@/lib/format";
+import { ArtistPortrait, CoverArtwork, DiscoveryField, InteractiveStars, TapeTag } from "./EditorialUI";
 
 export function AddToCrateModal({
   draft,
@@ -46,7 +46,7 @@ export function AddToCrateModal({
     rating: number;
     notes: string;
     tags: string[];
-    discoveredAt: string;
+    discoveredAt: string | null;
     shelfIds: string[];
     tracks: AddItemDraft["tracks"];
   }) => Promise<void>;
@@ -59,7 +59,7 @@ export function AddToCrateModal({
     rating: number;
     notes: string;
     tags: string[];
-    discoveredAt: string;
+    discoveredAt: string | null;
   }) => Promise<void>;
   onSaveSong: (payload: {
     title: string;
@@ -74,7 +74,7 @@ export function AddToCrateModal({
     rating: number;
     notes: string;
     tags: string[];
-    discoveredAt: string;
+    discoveredAt: string | null;
   }) => Promise<void>;
 }) {
   const [kind, setKind] = useState<CrateItemKind>(draft.initialKind);
@@ -86,7 +86,7 @@ export function AddToCrateModal({
   const [notes, setNotes] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedShelfIds, setSelectedShelfIds] = useState<string[]>([]);
-  const [discoveredDate, setDiscoveredDate] = useState(toDateInputValue(new Date().toISOString()));
+  const [discoveredDate, setDiscoveredDate] = useState("");
   const [addingTag, setAddingTag] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [addingShelf, setAddingShelf] = useState(false);
@@ -109,7 +109,7 @@ export function AddToCrateModal({
 
   const suggestedTags = useMemo(() => {
     const defaults = ["late night", "road trip", "sunday morning", "winter", "walking"];
-    return normalizeTags([...selectedTags, ...allTags, ...defaults]).slice(0, 8);
+    return normalizeTags([...selectedTags, ...allTags, ...defaults]);
   }, [selectedTags, allTags]);
 
   const isAlreadySaved = useMemo(() => {
@@ -161,7 +161,7 @@ export function AddToCrateModal({
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      const isoDiscovered = new Date(`${discoveredDate}T12:00:00Z`).toISOString();
+      const isoDiscovered = discoveryDate(discoveredDate);
       const year = Number.parseInt(yearText, 10) || draft.releaseYear || 0;
 
       if (kind === "album") {
@@ -403,6 +403,7 @@ export function AddToCrateModal({
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <span className="small-caps-label">Tags</span>
+            <small>Use tags like “late night” to find albums, songs and artists together in Search. Shelves are collections of albums you curate.</small>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
               {suggestedTags.map((tag) => {
                 const active = selectedTags.includes(tag);
@@ -541,33 +542,7 @@ export function AddToCrateModal({
             </div>
           )}
 
-          <label
-            className="paper-card"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "10px 12px",
-              gap: "10px",
-            }}
-          >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "0.9rem" }}>
-              <Calendar size={16} color="var(--ink-secondary)" />
-              Discovered
-            </span>
-            <input
-              type="date"
-              value={discoveredDate}
-              onChange={(e) => setDiscoveredDate(e.target.value)}
-              style={{
-                border: "none",
-                background: "transparent",
-                color: "var(--ink)",
-                font: "inherit",
-                fontSize: "0.88rem",
-              }}
-            />
-          </label>
+          <DiscoveryField value={discoveredDate} onChange={setDiscoveredDate} />
         </div>
 
         <div
