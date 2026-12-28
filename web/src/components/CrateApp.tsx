@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowRight,
   BookOpen,
   Check,
@@ -2510,12 +2512,13 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
   const restricted = playlist && (error === 403 || error === 404);
   const reconnect = !restricted && (error === 401 || error === 403);
   const [sort, setSort] = useState("default");
+  const [reversed, setReversed] = useState(false);
   const [grid, setGrid] = useState(false);
   const [filter, setFilter] = useState("");
   const [album, setAlbum] = useState<SpotifyCatalogItem | null>(null);
   const position = useRef(0);
   const query = filter.trim().toLowerCase();
-  const scan = !!query || sort !== "default";
+  const scan = reversed || !!query || sort !== "default";
   useEffect(() => {
     const cursor = page.next;
     if (!scan || !cursor || loading || error || album || performer) return;
@@ -2528,8 +2531,8 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
 
   const results = useMemo(() => {
     const rows: (SpotifyCatalogItem | SpotifyShelf)[] = kind === "playlists" ? page.playlists : page.items;
-    return browseMusic(rows, query, sort);
-  }, [query, sort, page, kind]);
+    return browseMusic(rows, query, sort, reversed);
+  }, [query, sort, page, kind, reversed]);
   function action(item: SpotifyCatalogItem) {
     return saved.has(item.id) ? <small className="sp-saved">✓ In Crate</small> :
       <button className="btn-outline" disabled={busy} aria-label={"Add " + item.title + " to Crate"}
@@ -2568,15 +2571,18 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
       <input type="search" aria-label="Search this collection" placeholder="Find in this collection" value={filter} onChange={e => setFilter(e.target.value)} />
     </label>
     <div className="sp-tools">
-      <select aria-label="Sort collection" value={sort} onChange={e => setSort(e.target.value)}>
-        <option value="default">{dated ? "Recently saved" : kind === "artists" ? "Spotify API order" : "Spotify order"}</option>
-        {kind === "artists" && <option value="spotifyReverse">Reverse Spotify API order</option>}
-        {dated && <option value="oldest">Oldest saved</option>}
-        <option value="title">Title A–Z</option>
-        <option value="reverse">Title Z–A</option>
+      <select aria-label="Sort collection" style={{ marginRight: 0 }} value={sort}
+        onChange={e => { setSort(e.target.value); setReversed(false); }}>
+        <option value="default">{dated || kind === "artists" ? "Recently added" : "Spotify order"}</option>
+        <option value="title">{kind === "artists" ? "Alphabetical" : "Title"}</option>
         {kind !== "artists" && <option value="artist">{kind === "playlists" ? "Creator" : "Artist"}</option>}
-        {(dated || kind === "items" || kind === "releases") && <option value="year">Release year ↓</option>}
+        {(dated || kind === "items" || kind === "releases") && <option value="year">Release year</option>}
       </select>
+      <button type="button" className="btn-plain" style={{ marginRight: "auto", color: "var(--accent)", flexShrink: 0 }}
+        aria-label="Reverse sort order" aria-pressed={reversed} title="Reverse sort order"
+        onClick={() => setReversed(value => !value)}>
+        {(sort === "default" || sort === "year") !== reversed ? <ArrowDown size={19}/> : <ArrowUp size={19}/>}
+      </button>
       <button className="btn-plain" aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}><List size={20}/></button>
       <button className="btn-plain" aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}><LayoutGrid size={18}/></button>
     </div>
@@ -2620,17 +2626,16 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
   </div>;
 }
 
-function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string, sort: string) {
+function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string, sort: string, reversed: boolean) {
   const artist = (x: SpotifyCatalogItem | SpotifyShelf) => "kind" in x ? x.artistName : x.owner;
   const year = (x: SpotifyCatalogItem | SpotifyShelf) => "kind" in x ? x.releaseYear : 0;
   const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   const matches = rows.filter(x => [x.title, artist(x), "kind" in x ? x.albumTitle : ""].join(" ").toLowerCase().includes(query));
-  if (sort === "default") return matches;
-  if (sort === "oldest" || sort === "spotifyReverse") return matches.reverse();
-  return matches.sort((a,b) => {
+  if (sort !== "default") matches.sort((a,b) => {
     const primary = sort === "artist" ? collator.compare(artist(a), artist(b)) : sort === "year" ? year(b) - year(a) : 0;
-    return primary || collator.compare(a.title, b.title) * (sort === "reverse" ? -1 : 1);
+    return primary || collator.compare(a.title, b.title);
   });
+  return reversed ? matches.reverse() : matches;
 }
 
 function SpotifyRecord({ item, action, back, failed }: {
