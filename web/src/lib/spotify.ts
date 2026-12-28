@@ -463,6 +463,7 @@ interface LibraryRow {
   id?: string;
   name?: string;
   owner?: { display_name?: string };
+  images?: { url: string }[];
   album?: SpotifySimpleAlbumDTO;
   track?: SpotifyTrackDTO;
   item?: SpotifyTrackDTO;
@@ -491,7 +492,7 @@ export async function spotifyLibrary(token: string, kind: string, cursor: string
   const body = await res.json();
   const page = artist ? body.artists : body;
   const items: SpotifyCatalogItem[] = [];
-  const playlists: { id: string; title: string; owner: string }[] = [];
+  const playlists: { id: string; title: string; owner: string; artworkURL?: string }[] = [];
   for (const row of page.items ?? []) {
     if (!row) continue;
     if (artist) {
@@ -500,7 +501,7 @@ export async function spotifyLibrary(token: string, kind: string, cursor: string
     }
     const entry: LibraryRow = row;
     if (kind === "playlists") {
-      if (entry.id) playlists.push({ id: entry.id, title: entry.name || "Untitled", owner: entry.owner?.display_name || "" });
+      if (entry.id) playlists.push({ id: entry.id, title: entry.name || "Untitled", artworkURL: entry.images?.[0]?.url, owner: entry.owner?.display_name || "" });
     } else if (kind === "albums") {
       if (entry.album?.id) items.push(mapSimpleAlbum(entry.album));
     } else {

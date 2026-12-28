@@ -2455,7 +2455,7 @@ function TagActions({ tag, tags, onChange }: {
   );
 }
 
-type SpotifyShelf = { id: string; title: string; owner: string };
+type SpotifyShelf = { id: string; title: string; owner: string; artworkURL?: string };
 type SpotifyPage = { items: SpotifyCatalogItem[]; playlists: SpotifyShelf[]; next: string | null };
 type BrowseProps = { library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
 
@@ -2463,7 +2463,7 @@ function SpotifyBrowser(props: BrowseProps) {
   const sections = { albums: "Albums", songs: "Liked Songs", artists: "Artists", playlists: "Playlists" };
   const [kind, select] = useState("albums");
   const [playlist, open] = useState<SpotifyShelf | null>(null);
-  return <section style={{ paddingTop: 22 }}>
+  return <section style={{ padding: "12px 18px" }}>
     <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 34 }}>Your Spotify Library</h1>
     <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 16 }}>
       {Object.entries(sections).map(([key, label]) =>
@@ -2507,26 +2507,134 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", open }: BrowsePr
   const load = (cursor: string) => { fail(0); setLoading(true); navigate({ cursor }); };
   const restricted = playlist && (error === 403 || error === 404);
   const reconnect = !restricted && (error === 401 || error === 403);
-  return <div className="spotify-list">
-    {page.playlists.map(p => <button className="btn-plain" key={p.id} onClick={() => { open(p); window.scrollTo(0, 0); }}>
-      <List size={20}/><span>{p.title}<small>{p.owner}</small></span><ChevronRight size={18}/>
-    </button>)}
-    {page.items.map((item, index) => <div key={item.id + index}>
-      {item.kind === "artist" ?
-        <ArtistPortrait name={item.title} imageURL={item.artworkURL} seed={item.artworkSeed} size={48} /> :
-        <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={48} radius={5} />}
-      <span>{item.title}<small>{item.kind === "artist" ? "Following" : item.artistName}</small></span>
-      {saved.has(item.id) ? <small>✓ In Crate</small> :
-        <button className="btn-outline" disabled={busy} aria-label={"Add " + item.title + " to Crate"}
-          onClick={() => { setAddError(false); add(item).catch(() => setAddError(true)); }}>+ Add</button>}
-    </div>)}
+  const [sort, setSort] = useState("default");
+  const [grid, setGrid] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [album, setAlbum] = useState<SpotifyCatalogItem | null>(null);
+  const position = useRef(0);
+  const query = filter.trim().toLowerCase();
+  const scan = !!query || sort !== "default";
+  useEffect(() => {
+    const cursor = page.next;
+    if (!scan || !cursor || loading || error || album) return;
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      navigate({ cursor });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [scan, page.next, loading, error, album]);
+
+  const results = useMemo(() => {
+    const rows: (SpotifyCatalogItem | SpotifyShelf)[] = kind === "playlists" ? page.playlists : page.items;
+    return browseMusic(rows, query, sort);
+  }, [query, sort, page, kind]);
+  function action(item: SpotifyCatalogItem) {
+    return saved.has(item.id) ? <small className="sp-saved">✓ In Crate</small> :
+      <button className="btn-outline" disabled={busy} aria-label={"Add " + item.title + " to Crate"}
+        onClick={() => { setAddError(false); add(item).catch(() => setAddError(true)); }}>+ Add</button>;
+  }
+  if (album) return <SpotifyRecord item={album} action={action} failed={addError} back={() => {
+    setAlbum(null);
+    setAddError(false);
+    requestAnimationFrame(() => window.scrollTo(0, position.current));
+  }} />;
+  const dated = kind === "songs" || kind === "albums";
+  return <div className="sp-browser">
+    <label className="sp-find"><Search size={17} />
+      <input type="search" aria-label="Search this collection" placeholder="Find in this collection" value={filter} onChange={e => setFilter(e.target.value)} />
+    </label>
+    <div className="sp-tools">
+      <select aria-label="Sort collection" value={sort} onChange={e => setSort(e.target.value)}>
+        <option value="default">{dated ? "Recently saved" : "Spotify order"}</option>
+        {dated && <option value="oldest">Oldest saved</option>}
+        <option value="title">Title A–Z</option>
+        <option value="reverse">Title Z–A</option>
+        {kind !== "artists" && <option value="artist">{kind === "playlists" ? "Creator" : "Artist"}</option>}
+        {(dated || kind === "items") && <option value="year">Release year ↓</option>}
+      </select>
+      <button className="btn-plain" aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}><List size={20}/></button>
+      <button className="btn-plain" aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}><LayoutGrid size={18}/></button>
+    </div>
+    {scan && (loading || page.next) && !error && <small role="status">Checking more music… {results.length} matches so far</small>}
+    <div className={grid ? "sp-rows sp-grid" : "sp-rows"}>
+      {results.map((item, index) => {
+        const catalog = "kind" in item;
+        const canOpen = !catalog || item.kind === "album";
+        const subtitle = !catalog ? item.owner : item.kind === "artist" ? "Following" :
+          item.artistName + (item.releaseYear ? " · " + item.releaseYear : "");
+        const summary = <>
+          <span className="sp-art" style={{ borderRadius: catalog && item.kind === "artist" ? "50%" : 5,
+            backgroundImage: item.artworkURL ? 'url("' + item.artworkURL + '")' : undefined }}>
+            {!item.artworkURL && <Disc3 size={26}/>}
+          </span>
+          <span className="sp-copy">{item.title}<small>{subtitle}</small></span>
+        </>;
+        return <article key={item.id + ":" + index}>
+          {canOpen ? <button className="btn-plain sp-item" onClick={() => {
+            position.current = window.scrollY;
+            if ("kind" in item) setAlbum(item);
+            else open(item);
+            window.scrollTo(0, 0);
+          }}>{summary}</button> : <div className="sp-item">{summary}</div>}
+          {catalog ? action(item) : !grid && <ChevronRight size={16}/>}
+        </article>;
+      })}
+    </div>
     {addError && <p role="alert">Couldn’t open this item. Try again.</p>}
     {loading ? <p role="status">Loading Spotify…</p> : error ? <section role="alert">
       {restricted ? "Spotify limits access to this playlist’s tracks." : reconnect ?
         <a href="/api/auth/spotify/login">Reconnect Spotify to allow library access</a> :
         <><p>{error === 429 ? "Spotify is busy. Wait a moment before retrying." : "Couldn’t load your Spotify library."}</p>
         <button className="btn-outline" onClick={() => load(request.cursor)}>Retry</button></>}
-    </section> : page.next ? <button className="btn-outline" onClick={() => load(page.next!)}>Load more</button>
-      : !page.items.length && !page.playlists.length && <p>No available music in this section.</p>}
+    </section> : page.next ? scan ? null : <button className="btn-outline" onClick={() => load(page.next!)}>Load more</button>
+      : !results.length && <p>{query ? "No matches in this collection." : "No available music in this section."}</p>}
   </div>;
+}
+
+function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string, sort: string) {
+  const artist = (x: SpotifyCatalogItem | SpotifyShelf) => "kind" in x ? x.artistName : x.owner;
+  const year = (x: SpotifyCatalogItem | SpotifyShelf) => "kind" in x ? x.releaseYear : 0;
+  const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+  const matches = rows.filter(x => [x.title, artist(x), "kind" in x ? x.albumTitle : ""].join(" ").toLowerCase().includes(query));
+  if (sort === "default") return matches;
+  if (sort === "oldest") return matches.reverse();
+  return matches.sort((a,b) => {
+    const primary = sort === "artist" ? collator.compare(artist(a), artist(b)) : sort === "year" ? year(b) - year(a) : 0;
+    return primary || collator.compare(a.title, b.title) * (sort === "reverse" ? -1 : 1);
+  });
+}
+
+function SpotifyRecord({ item, action, back, failed }: {
+  item: SpotifyCatalogItem; action: (x: SpotifyCatalogItem) => React.ReactNode; back: () => void; failed: boolean;
+}) {
+  const [full, setFull] = useState<SpotifyCatalogItem | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/spotify/hydrate?kind=album&id=" + encodeURIComponent(item.id), { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) setFull(data);
+      }).catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [item.id, attempt]);
+  return <section className="sp-browser">
+    <button className="btn-plain" onClick={back}>← Back to albums</button>
+    <header className="sp-record">
+      <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={176} radius={6} />
+      <h2>{item.title}</h2>
+      <small>{item.artistName}{item.releaseYear ? " · " + item.releaseYear : ""}{full && " · " + full.tracks.length + " tracks"}</small>
+      {full && action(full)}
+    </header>
+    {failed && <p role="alert">Couldn’t open this item. Try again.</p>}
+    {error ? <button className="btn-outline" onClick={() => { setError(false); retry(n => n + 1); }}>Retry loading tracks</button> :
+      !full ? <p role="status">Loading tracks…</p> : !full.tracks.length ? <p>No tracks available.</p> :
+      full.tracks.map((track, i) => <div className="sp-track" key={i}>
+        <small>{i+1}</small><span>{track.title}</span><small>{formatDuration(track.durationSeconds)}</small>
+        {track.id && action({ ...full, kind: "song", id: track.id, title: track.title, albumID: full.id,
+          albumTitle: full.title, spotifyURI: "spotify:track:" + track.id, durationSeconds: track.durationSeconds, tracks: [] })}
+      </div>)}
+  </section>;
 }

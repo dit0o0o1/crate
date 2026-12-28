@@ -625,13 +625,30 @@ body {
   to { transform: translateY(0); opacity: 1; }
 }
 
-.spotify-list > div, .spotify-list > button.btn-plain {
-  width: 100%; display: flex; gap: 12px; align-items: center; padding: 12px 0;
-  text-align: left; border-bottom: 1px solid var(--rule);
+
+.sp-find, .sp-tools, .sp-item, .sp-rows article, .sp-track {
+  display:flex; align-items:center; gap:10px; min-width:0;
 }
-.spotify-list > :is(div, button) > span {
-  flex: 1; min-width: 0; font: 500 18px/1.2 var(--font-serif); overflow-wrap: anywhere;
-}
-.spotify-list small { display: block; color: var(--ink-secondary); font: 13px/1.5 system-ui; }
-.spotify-list .btn-outline { width: auto; white-space: nowrap; padding: 10px 14px; }
-.spotify-list > .btn-outline { margin: 18px auto; display: block; }
+.sp-find { background:var(--paper-sunken); border-radius:10px; padding:11px 13px; color:var(--ink-secondary); }
+.sp-find input, .sp-tools select { background:transparent; color:var(--ink); border:0; font:inherit; min-width:0; }
+.sp-find input { flex:1; font-size:16px; }
+.sp-tools { margin:8px 0; gap:0; }
+.sp-tools select { margin-right:auto; font-size:14px; padding:10px 0; }
+.sp-tools option { background:var(--paper); }
+.sp-tools button { width:42px; height:42px; display:grid; place-items:center; color:var(--ink-tertiary); }
+.sp-tools [aria-pressed=true], .sp-browser .sp-saved { color:var(--accent); }
+.sp-rows article, .sp-track { padding:10px 0; border-bottom:1px solid var(--rule); }
+.sp-item { flex:1; text-align:left; }
+.sp-art { width:54px; aspect-ratio:1; flex:none; background:var(--paper-sunken) center/cover; display:grid; place-items:center; }
+.sp-copy, .sp-track > span { flex:1; min-width:0; overflow-wrap:anywhere; font:500 18px/1.15 var(--font-serif); }
+.sp-browser small { display:block; color:var(--ink-secondary); font:13px/1.45 system-ui; }
+.sp-copy small { margin-top:4px; }
+.sp-browser .btn-outline { padding:9px 12px; font-size:13px; }
+.sp-browser > .btn-outline { display:block; margin:18px auto; }
+.sp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 16px; }
+.sp-grid article, .sp-grid .sp-item { flex-direction:column; align-items:flex-start; width:100%; border:0; padding:0; }
+.sp-grid .sp-art { width:100%; }
+.sp-grid .sp-copy { width:100%; }
+.sp-record { display:flex; align-items:center; flex-direction:column; text-align:center; margin:18px 0; gap:8px; }
+.sp-record h2 { font:600 27px/1.1 var(--font-serif); margin:8px 0 0; overflow-wrap:anywhere; max-width:100%; }
+.sp-track small { white-space:nowrap; }
