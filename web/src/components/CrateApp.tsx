@@ -77,6 +77,7 @@ export function CrateApp() {
     const saved = typeof window !== "undefined" && window.localStorage.getItem("crate.theme");
     return saved === "dark" || saved === "system" ? saved : "light";
   });
+  const [spotifyCache] = useState<SpotifyCache>(() => new Map());
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [authErrorBanner] = useState(() =>
@@ -1913,6 +1914,7 @@ export function CrateApp() {
               type="button"
               className="btn-plain"
               onClick={async () => {
+                spotifyCache.clear();
                 await fetch("/api/auth/logout", { method: "POST" });
                 window.location.reload();
               }}
@@ -2036,7 +2038,7 @@ export function CrateApp() {
     }
     if (tab === "library") return renderLibraryTab();
     if (tab === "shelves") return renderShelvesTab();
-    if (tab === "spotify") return <SpotifyBrowser library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
+    if (tab === "spotify") return <SpotifyBrowser cache={spotifyCache} library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
     if (tab === "search") return renderSearchTab();
     return renderProfileTab();
   })();
@@ -2459,7 +2461,8 @@ function TagActions({ tag, tags, onChange }: {
 
 type SpotifyShelf = { id: string; title: string; owner: string; artworkURL?: string };
 type SpotifyPage = { items: SpotifyCatalogItem[]; playlists: SpotifyShelf[]; next: string | null };
-type BrowseProps = { library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
+type SpotifyCache = Map<string, { page: SpotifyPage; expires: number }>;
+type BrowseProps = { cache: SpotifyCache; library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
 
 function SpotifyBrowser(props: BrowseProps) {
   const sections = { albums: "Albums", songs: "Liked Songs", artists: "Artists", playlists: "Playlists" };
@@ -2482,19 +2485,26 @@ function SpotifyBrowser(props: BrowseProps) {
   </section>;
 }
 
-function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
+function SpotifyRows({ cache, library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
   kind: string; playlist?: string; artist?: string; group?: string; open: (p: SpotifyShelf) => void;
 }): React.ReactElement {
   const [performer, setPerformer] = useState<SpotifyCatalogItem | null>(null);
   const [category, setCategory] = useState("album");
-  const [page, setPage] = useState<SpotifyPage>({ items: [], playlists: [], next: null });
-  const [request, navigate] = useState({ cursor: "" });
-  const [loading, setLoading] = useState(true);
+  const cacheKey = JSON.stringify([kind, playlist, artist, group]);
+  const [initial] = useState(() => {
+    const hit = cache.get(cacheKey);
+    return hit && hit.expires > Date.now() ? hit.page : null;
+  });
+  const [page, setPage] = useState<SpotifyPage>(initial ?? { items: [], playlists: [], next: null });
+  const [visible, show] = useState(60);
+  const [request, navigate] = useState({ cursor: "", skip: !!initial });
+  const [loading, setLoading] = useState(!initial);
   const [error, fail] = useState(0);
   const [addError, setAddError] = useState(false);
   const saved = useMemo(() => new Set([...library.albums, ...library.artists, ...library.songs]
     .map(x => x.spotifyID).filter(Boolean)), [library]);
   useEffect(() => {
+    if (request.skip) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ kind, playlist, artist, group, cursor: request.cursor });
     fetch("/api/spotify/library?" + params, { signal: controller.signal, cache: "no-store" })
@@ -2508,7 +2518,13 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [kind, playlist, artist, group, request]);
-  const load = (cursor: string) => { fail(0); setLoading(true); navigate({ cursor }); };
+  useEffect(() => {
+    if (page === initial || (!page.items.length && !page.playlists.length)) return;
+    cache.delete(cacheKey);
+    cache.set(cacheKey, { page, expires: Date.now() + 180000 });
+    if (cache.size > 10) cache.delete(cache.keys().next().value!);
+  }, [cache, cacheKey, page, initial]);
+  const load = (cursor: string) => { fail(0); setLoading(true); navigate({ cursor, skip: false }); };
   const restricted = playlist && (error === 403 || error === 404);
   const reconnect = !restricted && (error === 401 || error === 403);
   const [sort, setSort] = useState("default");
@@ -2521,14 +2537,15 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
   const scan = reversed || !!query || sort !== "default";
   useEffect(() => {
     const cursor = page.next;
-    if (!scan || !cursor || loading || error || album || performer) return;
+    if ((!scan && kind !== "artists") || !cursor || loading || error || album || performer) return;
     const timer = window.setTimeout(() => {
       setLoading(true);
-      navigate({ cursor });
-    }, 400);
+      navigate({ cursor, skip: false });
+    }, kind === "artists" ? 0 : 80);
     return () => window.clearTimeout(timer);
-  }, [scan, page.next, loading, error, album, performer]);
+  }, [kind, scan, page.next, loading, error, album, performer]);
 
+  const waitingForEnd = kind === "artists" && reversed && sort === "default" && !!page.next;
   const results = useMemo(() => {
     const rows: (SpotifyCatalogItem | SpotifyShelf)[] = kind === "playlists" ? page.playlists : page.items;
     return browseMusic(rows, query, sort, reversed);
@@ -2557,7 +2574,7 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
           style={{ padding: "9px 12px", fontSize: 13, width: "auto" }}
           onClick={() => setCategory(key)}>{label}</button>)}
     </div>
-    <SpotifyRows key={category} library={library} add={add} busy={busy} kind="releases"
+    <SpotifyRows cache={cache} key={category} library={library} add={add} busy={busy} kind="releases"
       artist={performer.id} group={category} open={open} />
   </section>;
   if (album) return <SpotifyRecord item={album} action={action} failed={addError} back={() => {
@@ -2586,9 +2603,9 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
       <button className="btn-plain" aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}><List size={20}/></button>
       <button className="btn-plain" aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}><LayoutGrid size={18}/></button>
     </div>
-    {scan && (loading || page.next) && !error && <small role="status">Checking more music… {results.length} matches so far</small>}
+    {scan && (loading || page.next) && !error && <small role="status">{query ? "Searching…" : "Loading collection…"} {results.length}</small>}
     <div className={grid ? "sp-rows sp-grid" : "sp-rows"}>
-      {results.map((item, index) => {
+      {!waitingForEnd && results.slice(0, visible).map((item, index) => {
         const catalog = "kind" in item;
         const canOpen = !catalog || item.kind === "album" || item.kind === "artist";
         const subtitle = !catalog ? item.owner : item.kind === "artist" ? "Following" :
@@ -2616,12 +2633,13 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
       })}
     </div>
     {addError && <p role="alert">Couldn’t open this item. Try again.</p>}
-    {loading ? <p role="status">Loading Spotify…</p> : error ? <section role="alert">
+    {!waitingForEnd && results.length > visible && <button className="btn-outline" onClick={() => show(n => n + 60)}>Show more</button>}
+    {loading ? (!scan && !page.items.length && <p role="status">Loading Spotify…</p>) : error ? <section role="alert">
       {restricted ? "Spotify limits access to this playlist’s tracks." : reconnect ?
         <a href="/api/auth/spotify/login">Reconnect Spotify to allow library access</a> :
         <><p>{error === 429 ? "Spotify is busy. Wait a moment before retrying." : "Couldn’t load your Spotify library."}</p>
         <button className="btn-outline" onClick={() => load(request.cursor)}>Retry</button></>}
-    </section> : page.next ? scan ? null : <button className="btn-outline" onClick={() => load(page.next!)}>Load more</button>
+    </section> : page.next ? scan || kind === "artists" || results.length > visible ? null : <button className="btn-outline" onClick={() => load(page.next!)}>Load more</button>
       : !results.length && <p>{query ? "No matches in this collection." : "No available music in this section."}</p>}
   </div>;
 }

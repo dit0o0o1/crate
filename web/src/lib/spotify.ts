@@ -486,7 +486,7 @@ export async function spotifyLibrary(token: string, kind: string, cursor: string
     : kind === "playlists" ? "/me/playlists"
     : kind === "items" && /^[a-zA-Z0-9]{22}$/.test(playlist) ? "/playlists/" + playlist + "/items" : "";
   if (!path) return Response.json({}, { status: 400 });
-  const query = new URLSearchParams({ limit: discography ? "10" : "30" });
+  const query = new URLSearchParams({ limit: discography ? "10" : artist ? "50" : "30" });
   if (discography) query.set("include_groups", group);
   if (artist) {
     query.set("type", "artist");

@@ -9,8 +9,21 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   try {
     const token = await getValidSpotifyAccessToken(user.userId);
-    return await spotifyLibrary(token, params.get("kind") || "", params.get("cursor") || "", params.get("playlist") || "",
+    const kind = params.get("kind") || "";
+    const cursor = params.get("cursor") || "";
+    const first = await spotifyLibrary(token, kind, cursor, params.get("playlist") || "",
       params.get("artist") || "", params.get("group") || "album");
+    // Return the first screen immediately. Reuse this session and token for subsequent pages.
+    if (kind !== "artists" || !cursor || !first.ok) return first;
+    const batch = await first.json();
+    for (let i = 1; i < 4 && batch.next; i++) {
+      const next = await spotifyLibrary(token, kind, batch.next, "");
+      if (!next.ok) return next;
+      const page = await next.json();
+      batch.items.push(...page.items);
+      batch.next = page.next;
+    }
+    return NextResponse.json(batch, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({}, { status: 502 });
   }
