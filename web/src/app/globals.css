@@ -499,7 +499,7 @@ body {
   max-width: 520px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .tab-btn {
@@ -624,3 +624,14 @@ body {
   from { transform: translateY(36px); opacity: 0.7; }
   to { transform: translateY(0); opacity: 1; }
 }
+
+.spotify-list > div, .spotify-list > button.btn-plain {
+  width: 100%; display: flex; gap: 12px; align-items: center; padding: 12px 0;
+  text-align: left; border-bottom: 1px solid var(--rule);
+}
+.spotify-list > :is(div, button) > span {
+  flex: 1; min-width: 0; font: 500 18px/1.2 var(--font-serif); overflow-wrap: anywhere;
+}
+.spotify-list small { display: block; color: var(--ink-secondary); font: 13px/1.5 system-ui; }
+.spotify-list .btn-outline { width: auto; white-space: nowrap; padding: 10px 14px; }
+.spotify-list > .btn-outline { margin: 18px auto; display: block; }

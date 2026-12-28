@@ -5,6 +5,7 @@ const SPOTIFY_ACCOUNTS = "https://accounts.spotify.com";
 const SPOTIFY_API = "https://api.spotify.com/v1";
 
 export const SPOTIFY_SCOPES = [
+  "user-library-read", "user-follow-read", "playlist-read-private", "playlist-read-collaborative",
   "user-read-currently-playing",
   "user-read-recently-played",
   "user-read-playback-state",
@@ -456,4 +457,57 @@ export function spotifyWebUrlForUri(uri?: string | null): string | null {
   if (!parsed) return null;
   const segment = parsed.kind === "song" ? "track" : parsed.kind;
   return `https://open.spotify.com/${segment}/${parsed.id}`;
+}
+
+interface LibraryRow {
+  id?: string;
+  name?: string;
+  owner?: { display_name?: string };
+  album?: SpotifySimpleAlbumDTO;
+  track?: SpotifyTrackDTO;
+  item?: SpotifyTrackDTO;
+}
+
+export async function spotifyLibrary(token: string, kind: string, cursor: string, playlist: string) {
+  const offset = Number(cursor);
+  const artist = kind === "artists";
+  if (artist ? !/^[a-zA-Z0-9]{0,64}$/.test(cursor) : !Number.isSafeInteger(offset) || offset < 0)
+    return Response.json({}, { status: 400 });
+  const path = kind === "albums" ? "/me/albums"
+    : kind === "songs" ? "/me/tracks"
+    : artist ? "/me/following"
+    : kind === "playlists" ? "/me/playlists"
+    : kind === "items" && /^[a-zA-Z0-9]{22}$/.test(playlist) ? "/playlists/" + playlist + "/items" : "";
+  if (!path) return Response.json({}, { status: 400 });
+  const query = new URLSearchParams({ limit: "30" });
+  if (artist) {
+    query.set("type", "artist");
+    if (cursor) query.set("after", cursor);
+  } else query.set("offset", String(offset));
+  const res = await fetch(SPOTIFY_API + path + "?" + query, {
+    headers: { Authorization: "Bearer " + token }, cache: "no-store",
+  });
+  if (!res.ok) return Response.json({}, { status: res.status });
+  const body = await res.json();
+  const page = artist ? body.artists : body;
+  const items: SpotifyCatalogItem[] = [];
+  const playlists: { id: string; title: string; owner: string }[] = [];
+  for (const row of page.items ?? []) {
+    if (!row) continue;
+    if (artist) {
+      if (row.id) items.push(mapArtist(row));
+      continue;
+    }
+    const entry: LibraryRow = row;
+    if (kind === "playlists") {
+      if (entry.id) playlists.push({ id: entry.id, title: entry.name || "Untitled", owner: entry.owner?.display_name || "" });
+    } else if (kind === "albums") {
+      if (entry.album?.id) items.push(mapSimpleAlbum(entry.album));
+    } else {
+      const track = row.item ?? row.track;
+      if (track?.id && !track.is_local && (!track.type || track.type === "track")) items.push(mapTrack(track));
+    }
+  }
+  const next = page.next ? (artist ? page.cursors?.after : String(offset + (page.limit || 30))) : null;
+  return Response.json({ items, playlists, next: next || null }, { headers: { "Cache-Control": "private, no-store" } });
 }

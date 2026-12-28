@@ -53,7 +53,7 @@ import { AddToCrateModal } from "./AddToCrateModal";
 import { AlbumDetailView } from "./AlbumDetailView";
 import { ArtistCardModal, ShelfEditorModal, SongCardModal } from "./CardsModals";
 
-type TabId = "library" | "shelves" | "search" | "profile";
+type TabId = "spotify" | "library" | "shelves" | "search" | "profile";
 type ThemeMode = "light" | "dark" | "system";
 type SortOption = "dateAdded" | "dateDiscovered" | "rating" | "artist" | "releaseYear" | "title";
 type SubView =
@@ -2034,6 +2034,7 @@ export function CrateApp() {
     }
     if (tab === "library") return renderLibraryTab();
     if (tab === "shelves") return renderShelvesTab();
+    if (tab === "spotify") return <SpotifyBrowser library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
     if (tab === "search") return renderSearchTab();
     return renderProfileTab();
   })();
@@ -2053,6 +2054,7 @@ export function CrateApp() {
             [
               { id: "library", label: "Library", icon: Disc3 },
               { id: "shelves", label: "Shelves", icon: BookOpen },
+              { id: "spotify", label: "Spotify", icon: Radio },
               { id: "search", label: "Search", icon: Search },
               { id: "profile", label: "Profile", icon: User },
             ] as const
@@ -2451,4 +2453,80 @@ function TagActions({ tag, tags, onChange }: {
       }}>Remove</button>
     </>
   );
+}
+
+type SpotifyShelf = { id: string; title: string; owner: string };
+type SpotifyPage = { items: SpotifyCatalogItem[]; playlists: SpotifyShelf[]; next: string | null };
+type BrowseProps = { library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
+
+function SpotifyBrowser(props: BrowseProps) {
+  const sections = { albums: "Albums", songs: "Liked Songs", artists: "Artists", playlists: "Playlists" };
+  const [kind, select] = useState("albums");
+  const [playlist, open] = useState<SpotifyShelf | null>(null);
+  return <section style={{ paddingTop: 22 }}>
+    <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 34 }}>Your Spotify Library</h1>
+    <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 16 }}>
+      {Object.entries(sections).map(([key, label]) =>
+        <button key={key} aria-pressed={kind === key} className={kind === key ? "btn-primary" : "btn-outline"}
+          style={{ padding: "9px 11px", whiteSpace: "nowrap", fontSize: 13, width: "auto" }}
+          onClick={() => { select(key); open(null); }}>{label}</button>)}
+    </div>
+    <div hidden={!!playlist}><SpotifyRows key={kind} {...props} kind={kind} open={open} /></div>
+    {playlist && <>
+      <button className="btn-plain" onClick={() => open(null)}>← All playlists</button>
+      <h2 style={{ overflowWrap: "anywhere" }}>{playlist.title}</h2>
+      <SpotifyRows {...props} kind="items" playlist={playlist.id} open={open} />
+    </>}
+  </section>;
+}
+
+function SpotifyRows({ library, add, busy, kind, playlist = "", open }: BrowseProps & {
+  kind: string; playlist?: string; open: (p: SpotifyShelf) => void;
+}) {
+  const [page, setPage] = useState<SpotifyPage>({ items: [], playlists: [], next: null });
+  const [request, navigate] = useState({ cursor: "" });
+  const [loading, setLoading] = useState(true);
+  const [error, fail] = useState(0);
+  const [addError, setAddError] = useState(false);
+  const saved = useMemo(() => new Set([...library.albums, ...library.artists, ...library.songs]
+    .map(x => x.spotifyID).filter(Boolean)), [library]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ kind, playlist, cursor: request.cursor });
+    fetch("/api/spotify/library?" + params, { signal: controller.signal, cache: "no-store" })
+      .then(async res => {
+        if (!res.ok) { if (!controller.signal.aborted) fail(res.status); return; }
+        const data: SpotifyPage = await res.json();
+        if (!controller.signal.aborted) setPage(old => ({
+          items: old.items.concat(data.items), playlists: old.playlists.concat(data.playlists), next: data.next,
+        }));
+      }).catch(() => { if (!controller.signal.aborted) fail(502); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [kind, playlist, request]);
+  const load = (cursor: string) => { fail(0); setLoading(true); navigate({ cursor }); };
+  const restricted = playlist && (error === 403 || error === 404);
+  const reconnect = !restricted && (error === 401 || error === 403);
+  return <div className="spotify-list">
+    {page.playlists.map(p => <button className="btn-plain" key={p.id} onClick={() => { open(p); window.scrollTo(0, 0); }}>
+      <List size={20}/><span>{p.title}<small>{p.owner}</small></span><ChevronRight size={18}/>
+    </button>)}
+    {page.items.map((item, index) => <div key={item.id + index}>
+      {item.kind === "artist" ?
+        <ArtistPortrait name={item.title} imageURL={item.artworkURL} seed={item.artworkSeed} size={48} /> :
+        <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={48} radius={5} />}
+      <span>{item.title}<small>{item.kind === "artist" ? "Following" : item.artistName}</small></span>
+      {saved.has(item.id) ? <small>✓ In Crate</small> :
+        <button className="btn-outline" disabled={busy} aria-label={"Add " + item.title + " to Crate"}
+          onClick={() => { setAddError(false); add(item).catch(() => setAddError(true)); }}>+ Add</button>}
+    </div>)}
+    {addError && <p role="alert">Couldn’t open this item. Try again.</p>}
+    {loading ? <p role="status">Loading Spotify…</p> : error ? <section role="alert">
+      {restricted ? "Spotify limits access to this playlist’s tracks." : reconnect ?
+        <a href="/api/auth/spotify/login">Reconnect Spotify to allow library access</a> :
+        <><p>{error === 429 ? "Spotify is busy. Wait a moment before retrying." : "Couldn’t load your Spotify library."}</p>
+        <button className="btn-outline" onClick={() => load(request.cursor)}>Retry</button></>}
+    </section> : page.next ? <button className="btn-outline" onClick={() => load(page.next!)}>Load more</button>
+      : !page.items.length && !page.playlists.length && <p>No available music in this section.</p>}
+  </div>;
 }
