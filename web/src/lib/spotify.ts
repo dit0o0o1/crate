@@ -469,18 +469,25 @@ interface LibraryRow {
   item?: SpotifyTrackDTO;
 }
 
-export async function spotifyLibrary(token: string, kind: string, cursor: string, playlist: string) {
+export async function spotifyLibrary(token: string, kind: string, cursor: string, playlist: string, artistId = "", group = "album") {
   const offset = Number(cursor);
   const artist = kind === "artists";
   if (artist ? !/^[a-zA-Z0-9]{0,64}$/.test(cursor) : !Number.isSafeInteger(offset) || offset < 0)
     return Response.json({}, { status: 400 });
-  const path = kind === "albums" ? "/me/albums"
+  const discography = kind === "releases";
+  if (discography && (!/^[a-zA-Z0-9]{22}$/.test(artistId) ||
+      !["album", "single", "compilation", "appears_on"].includes(group))) {
+    return Response.json({}, { status: 400 });
+  }
+  const path = discography ? "/artists/" + artistId + "/albums"
+    : kind === "albums" ? "/me/albums"
     : kind === "songs" ? "/me/tracks"
     : artist ? "/me/following"
     : kind === "playlists" ? "/me/playlists"
     : kind === "items" && /^[a-zA-Z0-9]{22}$/.test(playlist) ? "/playlists/" + playlist + "/items" : "";
   if (!path) return Response.json({}, { status: 400 });
-  const query = new URLSearchParams({ limit: "30" });
+  const query = new URLSearchParams({ limit: discography ? "10" : "30" });
+  if (discography) query.set("include_groups", group);
   if (artist) {
     query.set("type", "artist");
     if (cursor) query.set("after", cursor);
@@ -499,6 +506,10 @@ export async function spotifyLibrary(token: string, kind: string, cursor: string
       if (row.id) items.push(mapArtist(row));
       continue;
     }
+    if (discography) {
+      if (row.id) items.push(mapSimpleAlbum(row));
+      continue;
+    }
     const entry: LibraryRow = row;
     if (kind === "playlists") {
       if (entry.id) playlists.push({ id: entry.id, title: entry.name || "Untitled", artworkURL: entry.images?.[0]?.url, owner: entry.owner?.display_name || "" });
@@ -509,6 +520,6 @@ export async function spotifyLibrary(token: string, kind: string, cursor: string
       if (track?.id && !track.is_local && (!track.type || track.type === "track")) items.push(mapTrack(track));
     }
   }
-  const next = page.next ? (artist ? page.cursors?.after : String(offset + (page.limit || 30))) : null;
+  const next = page.next ? (artist ? page.cursors?.after : String(offset + (page.limit || (discography ? 10 : 30)))) : null;
   return Response.json({ items, playlists, next: next || null }, { headers: { "Cache-Control": "private, no-store" } });
 }

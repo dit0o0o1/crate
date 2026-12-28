@@ -9,7 +9,8 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   try {
     const token = await getValidSpotifyAccessToken(user.userId);
-    return await spotifyLibrary(token, params.get("kind") || "", params.get("cursor") || "", params.get("playlist") || "");
+    return await spotifyLibrary(token, params.get("kind") || "", params.get("cursor") || "", params.get("playlist") || "",
+      params.get("artist") || "", params.get("group") || "album");
   } catch {
     return NextResponse.json({}, { status: 502 });
   }
