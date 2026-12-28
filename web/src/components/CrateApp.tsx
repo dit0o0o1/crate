@@ -111,6 +111,7 @@ export function CrateApp() {
   const [shelfPickerShelfId, setShelfPickerShelfId] = useState<string | null>(null);
 
   // All Albums state
+  const [artistOrder, setArtistOrder] = useState("latest");
   const [sortOption, setSortOption] = useState<SortOption>("dateAdded");
   const [allAlbumsTag, setAllAlbumsTag] = useState<string | null>(null);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">("grid");
@@ -946,9 +947,16 @@ export function CrateApp() {
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div className="screen-pad">
                   <SectionRuleHeader title="Saved Artists & Songs" />
+                  {library.artists.length > 1 && <label className="sp-tools">
+                    Artists
+                    <select style={{ marginLeft: 10 }} value={artistOrder} onChange={e => setArtistOrder(e.target.value)}>
+                      <option value="latest">Latest added</option>
+                      <option value="earliest">Earliest added</option>
+                    </select>
+                  </label>}
                 </div>
                 <div className="shelf-scroll">
-                  {library.artists.map((artist) => (
+                  {[...library.artists].sort((a, b) => compareArtistDates(a.addedAt, b.addedAt, artistOrder === "earliest")).map((artist) => (
                     <button
                       key={artist.id}
                       type="button"
@@ -2528,8 +2536,17 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
 
   const results = useMemo(() => {
     const rows: (SpotifyCatalogItem | SpotifyShelf)[] = kind === "playlists" ? page.playlists : page.items;
+    if (kind === "artists" && (sort === "latest" || sort === "earliest")) {
+      const dates = new Map<string, string>();
+      for (const artist of library.artists) {
+        const id = artist.spotifyID || artist.spotifyURI?.split(":").pop();
+        if (id) dates.set(id, artist.addedAt);
+      }
+      return browseMusic(rows, query, "default").sort((a, b) =>
+        compareArtistDates(dates.get(a.id), dates.get(b.id), sort === "earliest"));
+    }
     return browseMusic(rows, query, sort);
-  }, [query, sort, page, kind]);
+  }, [query, sort, page, kind, library.artists]);
   function action(item: SpotifyCatalogItem) {
     return saved.has(item.id) ? <small className="sp-saved">✓ In Crate</small> :
       <button className="btn-outline" disabled={busy} aria-label={"Add " + item.title + " to Crate"}
@@ -2570,6 +2587,10 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
     <div className="sp-tools">
       <select aria-label="Sort collection" value={sort} onChange={e => setSort(e.target.value)}>
         <option value="default">{dated ? "Recently saved" : "Spotify order"}</option>
+        {kind === "artists" && <>
+          <option value="latest">Latest added to Crate</option>
+          <option value="earliest">Earliest added to Crate</option>
+        </>}
         {dated && <option value="oldest">Oldest saved</option>}
         <option value="title">Title A–Z</option>
         <option value="reverse">Title Z–A</option>
@@ -2579,6 +2600,8 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
       <button className="btn-plain" aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}><List size={20}/></button>
       <button className="btn-plain" aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}><LayoutGrid size={18}/></button>
     </div>
+    {kind === "artists" && (sort === "latest" || sort === "earliest") &&
+      <small>Sorted by date added to Crate. Artists without a saved date appear last.</small>}
     {scan && (loading || page.next) && !error && <small role="status">Checking more music… {results.length} matches so far</small>}
     <div className={grid ? "sp-rows sp-grid" : "sp-rows"}>
       {results.map((item, index) => {
@@ -2617,6 +2640,14 @@ function SpotifyRows({ library, add, busy, kind, playlist = "", artist = "", gro
     </section> : page.next ? scan ? null : <button className="btn-outline" onClick={() => load(page.next!)}>Load more</button>
       : !results.length && <p>{query ? "No matches in this collection." : "No available music in this section."}</p>}
   </div>;
+}
+
+function compareArtistDates(a: string | undefined, b: string | undefined, earliest: boolean) {
+  const left = Date.parse(a ?? "");
+  const right = Date.parse(b ?? "");
+  if (!Number.isFinite(left)) return Number.isFinite(right) ? 1 : 0;
+  if (!Number.isFinite(right)) return -1;
+  return earliest ? left - right : right - left;
 }
 
 function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string, sort: string) {
