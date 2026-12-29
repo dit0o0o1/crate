@@ -24,6 +24,7 @@ export function ArtistCardModal({
   onSaveNewArtist,
   onBrowseTag,
   onUpdateArtist,
+  onPlay,
   onOpenInSpotify,
 }: {
   artistName: string;
@@ -35,6 +36,7 @@ export function ArtistCardModal({
   onSaveNewArtist: (name: string) => Promise<void>;
   onBrowseTag: (tag: string) => void;
   onUpdateArtist: (id: string, patch: Partial<ArtistItem>) => Promise<void>;
+  onPlay: (title: string, artist: string, uri?: string | null) => void;
   onOpenInSpotify: (label: string, uri?: string | null) => void;
 }) {
   const [date, setDate] = useState("");
@@ -48,11 +50,11 @@ export function ArtistCardModal({
   );
   const favTracks = [
     ...matchingAlbums.flatMap((a) =>
-      a.tracks.filter((t) => t.isFavorite).map((t) => ({ title: t.title, duration: t.durationSeconds }))
+      a.tracks.filter((t) => t.isFavorite).map((t) => ({ title: t.title, uri: t.spotifyURI, duration: t.durationSeconds }))
     ),
     ...songs
       .filter((s) => s.artistName.toLowerCase() === artistName.toLowerCase() && s.isFavorite)
-      .map((s) => ({ title: s.title, duration: s.durationSeconds })),
+      .map((s) => ({ title: s.title, uri: s.spotifyURI, duration: s.durationSeconds })),
   ];
 
   return (
@@ -170,7 +172,7 @@ export function ArtistCardModal({
                     {String(idx + 1).padStart(2, "0")}
                   </span>
                   <span style={{ fontSize: "0.88rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "60%" }}>
-                    {t.title}
+                    <button className="btn-plain" onClick={() => onPlay(t.title, artistName, t.uri)}>{t.title}</button>
                   </span>
                   <span className="dotted-leader" />
                   <Heart size={12} fill="var(--accent)" stroke="var(--accent)" />
@@ -307,7 +309,7 @@ export function SongCardModal({
           />
 
           <div style={{ textAlign: "center" }}>
-            <h2 className="serif-title">{song.title}</h2>
+            <h2 className="serif-title"><button className="btn-plain" onClick={() => onPlay(song.title, song.artistName, song.spotifyURI)}>{song.title}</button></h2>
             <div style={{ fontSize: "0.88rem", color: "var(--ink-secondary)", marginTop: "3px" }}>
               {subParts.join(" · ")}
             </div>

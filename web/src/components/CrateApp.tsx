@@ -17,6 +17,7 @@ import {
   LayoutGrid,
   List,
   LogOut,
+  Play,
   Plus,
   Radio,
   RefreshCw,
@@ -335,6 +336,7 @@ export function CrateApp() {
       return;
     }
 
+    try {
     const res = await fetch("/api/spotify/play", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -350,6 +352,7 @@ export function CrateApp() {
     } else {
       showToast("Open Spotify on your phone to start playback");
     }
+    } catch { showToast("Couldn’t reach Spotify. Try again."); }
   };
 
   const openInSpotify = (label: string, spotifyURI?: string | null) => {
@@ -694,7 +697,7 @@ export function CrateApp() {
               <button
                 type="button"
                 className="btn-plain"
-                onClick={refreshNowPlaying}
+                onClick={() => playOnSpotify(nowPlaying.title, nowPlaying.artistName, nowPlaying.spotifyURI)}
                 style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1, minWidth: 0, textAlign: "left" }}
               >
                 <CoverArtwork
@@ -972,11 +975,11 @@ export function CrateApp() {
                     </button>
                   ))}
                   {library.songs.map((song) => (
-                    <button
+                    <div
                       key={song.id}
-                      type="button"
+
                       className="paper-card"
-                      onClick={() => setSongModalId(song.id)}
+
                       style={{
                         display: "flex",
                         alignItems: "center",
@@ -987,23 +990,23 @@ export function CrateApp() {
                         textAlign: "left",
                       }}
                     >
-                      <CoverArtwork
+<button className="btn-plain" style={{flexShrink:0}} aria-label={"Open details for " + song.title} onClick={() => setSongModalId(song.id)}>                      <CoverArtwork
                         title={song.title}
                         artist={song.artistName}
                         artworkURL={song.artworkURL}
                         seed={song.artworkSeed}
                         size={40}
                         radius={5}
-                      />
+                      /></button>
                       <div style={{ maxWidth: "150px" }}>
                         <div className="serif-tile" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {song.title}
+                          <button className="btn-plain" style={{textAlign:"left",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis"}} aria-label={"Play " + song.title} onClick={() => playOnSpotify(song.title, song.artistName, song.spotifyURI)}>{song.title}</button>
                         </div>
                         <div style={{ fontSize: "0.72rem", color: "var(--ink-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {song.artistName}
                         </div>
                       </div>
-                    </button>
+</div>
                   ))}
                 </div>
               </div>
@@ -1711,38 +1714,38 @@ export function CrateApp() {
                       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                         <SectionRuleHeader title="Songs" />
                         {matchingSongs.map((song) => (
-                          <button
+                          <div
                             key={song.id}
-                            type="button"
+
                             className="btn-plain"
-                            onClick={() => setSongModalId(song.id)}
+
                             style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0", textAlign: "left" }}
                           >
-                            <CoverArtwork title={song.title} artist={song.artistName} artworkURL={song.artworkURL} seed={song.artworkSeed} size={44} radius={4} />
+<button className="btn-plain" style={{flexShrink:0}} aria-label={"Open details for " + song.title} onClick={() => setSongModalId(song.id)}>                            <CoverArtwork title={song.title} artist={song.artistName} artworkURL={song.artworkURL} seed={song.artworkSeed} size={44} radius={4} /></button>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div className="serif-tile">{song.title}</div>
+                              <div className="serif-tile"><button className="btn-plain" style={{textAlign:"left",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis"}} aria-label={"Play " + song.title} onClick={() => playOnSpotify(song.title, song.artistName, song.spotifyURI)}>{song.title}</button></div>
                               <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>
                                 {song.albumTitle ? `from ${song.albumTitle}` : song.artistName}
                               </div>
                             </div>
                             {song.isFavorite && <Heart size={13} fill="var(--accent)" stroke="var(--accent)" />}
-                          </button>
+</div>
                         ))}
                         {matchingAlbumTracks.map(({ track, album }) => (
-                          <button
+                          <div
                             key={track.id}
-                            type="button"
+
                             className="btn-plain"
-                            onClick={() => setSubView({ type: "album", albumId: album.id })}
+
                             style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0", textAlign: "left" }}
                           >
-                            <CoverArtwork title={album.title} artist={album.artistName} artworkURL={album.artworkURL} seed={album.artworkSeed} size={44} radius={4} />
+<button className="btn-plain" style={{flexShrink:0}} aria-label={"Open details for " + track.title} onClick={() => setSubView({ type: "album", albumId: album.id })}>                            <CoverArtwork title={album.title} artist={album.artistName} artworkURL={album.artworkURL} seed={album.artworkSeed} size={44} radius={4} /></button>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div className="serif-tile">{track.title}</div>
+                              <div className="serif-tile"><button className="btn-plain" style={{textAlign:"left",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis"}} aria-label={"Play " + track.title} onClick={() => playOnSpotify(track.title, album.artistName, track.spotifyURI)}>{track.title}</button></div>
                               <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>from {album.title}</div>
                             </div>
                             {track.isFavorite && <Heart size={13} fill="var(--accent)" stroke="var(--accent)" />}
-                          </button>
+</div>
                         ))}
                       </div>
                     )}
@@ -1788,7 +1791,7 @@ export function CrateApp() {
               </div>
             ) : (
               spotifyResults.map((item) => item.kind === "album" ? (
-                <SpotifyAlbumResult key={item.id} item={item} onAdd={(album) => setAddDraft(draftFromSpotify(album, "Found on Spotify"))} />
+                <SpotifyAlbumResult play={playOnSpotify} key={item.id} item={item} onAdd={(album) => setAddDraft(draftFromSpotify(album, "Found on Spotify"))} />
               ) : (
                 <div key={`${item.kind}-${item.id}`} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0" }}>
                   {item.kind === "artist" ? (
@@ -1798,7 +1801,7 @@ export function CrateApp() {
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="serif-tile" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {item.title}
+                      {item.kind === "song" ? <button className="btn-plain" onClick={() => playOnSpotify(item.title, item.artistName, item.spotifyURI)}>{item.title}</button> : item.title}
                     </div>
                     <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {item.kind === "artist" ? "Artist" : `${item.artistName} · ${item.kind}`}
@@ -2035,7 +2038,7 @@ export function CrateApp() {
     }
     if (tab === "library") return renderLibraryTab();
     if (tab === "shelves") return renderShelvesTab();
-    if (tab === "spotify") return <SpotifyBrowser cache={spotifyCache} library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
+    if (tab === "spotify") return <SpotifyBrowser play={playOnSpotify} cache={spotifyCache} library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
     if (tab === "search") return renderSearchTab();
     return renderProfileTab();
   })();
@@ -2095,7 +2098,7 @@ export function CrateApp() {
       )}
 
       {artistModalName && (
-        <ArtistCardModal
+        <ArtistCardModal onPlay={playOnSpotify}
           artistName={artistModalName}
           artistEntry={activeArtistEntry}
           albums={library.albums}
@@ -2347,7 +2350,8 @@ function WelcomeSignInScreen({
   );
 }
 
-function SpotifyAlbumResult({ item, onAdd }: {
+function SpotifyAlbumResult({ item, onAdd, play }: {
+  play: PlayMusic;
   item: SpotifyCatalogItem;
   onAdd: (album: SpotifyCatalogItem) => void;
 }) {
@@ -2401,11 +2405,13 @@ function SpotifyAlbumResult({ item, onAdd }: {
       {failed && <small role="alert">Couldn’t load tracks. Tap again to retry.</small>}
       {expanded && (
         <div className="paper-card" style={{ padding: 12, marginTop: 8, fontSize: "0.85rem" }}>
+          <AlbumPlay item={album} play={play} />
           {!album.tracks.length && "No tracks listed on Spotify."}
           {album.tracks.map((track, i) => (
             <div className="track-row" key={i}>
               <span className="mono-label">{i + 1}</span>
-              <span>{track.title}</span>
+              <span><button className="btn-plain" style={{textAlign:"left",minHeight:32}} aria-label={"Play " + track.title}
+                onClick={() => play(track.title, item.artistName, track.id ? "spotify:track:" + track.id : null)}>{track.title}</button></span>
               <span className="dotted-leader" />
               <span>{formatDuration(track.durationSeconds)}</span>
             </div>
@@ -2450,7 +2456,15 @@ function TagActions({ tag, tags, onChange }: {
 type SpotifyShelf = { id: string; title: string; owner: string; artworkURL?: string };
 type SpotifyPage = { items: SpotifyCatalogItem[]; playlists: SpotifyShelf[]; next: string | null };
 type SpotifyCache = Map<string, { page: SpotifyPage; expires: number }>;
-type BrowseProps = { cache: SpotifyCache; library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
+type PlayMusic = (title: string, artist: string, uri?: string | null) => void;
+
+function AlbumPlay({ item, play }: { item: SpotifyCatalogItem; play: PlayMusic }) {
+  return <button type="button" className="btn-primary" onClick={() => play(item.title, item.artistName, item.spotifyURI)}>
+    <Play size={14} fill="currentColor" /> Play on Spotify
+  </button>;
+}
+
+type BrowseProps = { play: PlayMusic; cache: SpotifyCache; library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
 
 function SpotifyBrowser(props: BrowseProps) {
   const sections = { albums: "Albums", songs: "Liked Songs", artists: "Artists", playlists: "Playlists" };
@@ -2473,7 +2487,7 @@ function SpotifyBrowser(props: BrowseProps) {
   </section>;
 }
 
-function SpotifyRows({ cache, library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
+function SpotifyRows({ play, cache, library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
   kind: string; playlist?: string; artist?: string; group?: string; open: (p: SpotifyShelf) => void;
 }): React.ReactElement {
   const [performer, setPerformer] = useState<SpotifyCatalogItem | null>(null);
@@ -2562,10 +2576,10 @@ function SpotifyRows({ cache, library, add, busy, kind, playlist = "", artist = 
           style={{ padding: "9px 12px", fontSize: 13, width: "auto" }}
           onClick={() => setCategory(key)}>{label}</button>)}
     </div>
-    <SpotifyRows cache={cache} key={category} library={library} add={add} busy={busy} kind="releases"
+    <SpotifyRows play={play} cache={cache} key={category} library={library} add={add} busy={busy} kind="releases"
       artist={performer.id} group={category} open={open} />
   </section>;
-  if (album) return <SpotifyRecord item={album} action={action} failed={addError} back={() => {
+  if (album) return <SpotifyRecord play={play} item={album} action={action} failed={addError} back={() => {
     setAlbum(null);
     setAddError(false);
     requestAnimationFrame(() => window.scrollTo(0, position.current));
@@ -2615,7 +2629,8 @@ function SpotifyRows({ cache, library, add, busy, kind, playlist = "", artist = 
               setPerformer(item);
             } else setAlbum(item);
             window.scrollTo(0, 0);
-          }}>{summary}</button> : <div className="sp-item">{summary}</div>}
+          }}>{summary}</button> : <button className="btn-plain sp-item" aria-label={"Play " + item.title}
+            onClick={() => { if ("kind" in item) play(item.title, item.artistName, item.spotifyURI); }}>{summary}</button>}
           {catalog ? action(item) : !grid && <ChevronRight size={16}/>}
         </article>;
       })}
@@ -2644,7 +2659,8 @@ function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string,
   return reversed ? matches.reverse() : matches;
 }
 
-function SpotifyRecord({ item, action, back, failed }: {
+function SpotifyRecord({ item, action, back, failed, play }: {
+  play: PlayMusic;
   item: SpotifyCatalogItem; action: (x: SpotifyCatalogItem) => React.ReactNode; back: () => void; failed: boolean;
 }) {
   const [full, setFull] = useState<SpotifyCatalogItem | null>(null);
@@ -2666,13 +2682,17 @@ function SpotifyRecord({ item, action, back, failed }: {
       <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={176} radius={6} />
       <h2>{item.title}</h2>
       <small>{item.artistName}{item.releaseYear ? " · " + item.releaseYear : ""}{full && " · " + full.tracks.length + " tracks"}</small>
-      {full && action(full)}
+      <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"center"}}>
+        <AlbumPlay item={item} play={play} />
+        {full && action(full)}
+      </div>
     </header>
     {failed && <p role="alert">Couldn’t open this item. Try again.</p>}
     {error ? <button className="btn-outline" onClick={() => { setError(false); retry(n => n + 1); }}>Retry loading tracks</button> :
       !full ? <p role="status">Loading tracks…</p> : !full.tracks.length ? <p>No tracks available.</p> :
       full.tracks.map((track, i) => <div className="sp-track" key={i}>
-        <small>{i+1}</small><span>{track.title}</span><small>{formatDuration(track.durationSeconds)}</small>
+        <small>{i+1}</small><span><button className="btn-plain" style={{textAlign:"left",minHeight:32}} aria-label={"Play " + track.title}
+                onClick={() => play(track.title, item.artistName, track.id ? "spotify:track:" + track.id : null)}>{track.title}</button></span><small>{formatDuration(track.durationSeconds)}</small>
         {track.id && action({ ...full, kind: "song", id: track.id, title: track.title, albumID: full.id,
           albumTitle: full.title, spotifyURI: "spotify:track:" + track.id, durationSeconds: track.durationSeconds, tracks: [] })}
       </div>)}
