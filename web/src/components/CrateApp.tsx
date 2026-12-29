@@ -95,6 +95,17 @@ export function CrateApp() {
 
   const [tab, setTab] = useState<TabId>("library");
   const [subView, setSubView] = useState<SubView>({ type: "root" });
+  const albumOrigin = useRef<{ view: SubView; top: number }>({ view: { type: "root" }, top: 0 });
+  function openSavedAlbum(albumId: string) {
+    if (subView.type !== "album") albumOrigin.current = { view: subView, top: window.scrollY };
+    setSubView({ type: "album", albumId });
+    window.scrollTo(0, 0);
+  }
+  function backFromAlbum() {
+    const { view, top } = albumOrigin.current;
+    setSubView(view);
+    requestAnimationFrame(() => window.scrollTo(0, top));
+  }
 
   // Spotify live state
   const [nowPlaying, setNowPlaying] = useState<SpotifyCatalogItem | null>(null);
@@ -887,7 +898,7 @@ export function CrateApp() {
                     <AlbumTile
                       key={album.id}
                       album={album}
-                      onClick={() => setSubView({ type: "album", albumId: album.id })}
+                      onClick={() => openSavedAlbum(album.id)}
                     />
                   ))}
                 </div>
@@ -937,7 +948,7 @@ export function CrateApp() {
                       <AlbumTile
                         key={album.id}
                         album={album}
-                        onClick={() => setSubView({ type: "album", albumId: album.id })}
+                        onClick={() => openSavedAlbum(album.id)}
                       />
                     ))}
                   </div>
@@ -1104,7 +1115,7 @@ export function CrateApp() {
               key={album.id}
               type="button"
               className="btn-plain"
-              onClick={() => setSubView({ type: "album", albumId: album.id })}
+              onClick={() => openSavedAlbum(album.id)}
               style={{ textAlign: "left", display: "flex", flexDirection: "column", gap: "7px", minWidth: 0 }}
             >
               <CoverArtwork
@@ -1139,7 +1150,7 @@ export function CrateApp() {
               key={album.id}
               type="button"
               className="btn-plain"
-              onClick={() => setSubView({ type: "album", albumId: album.id })}
+              onClick={() => openSavedAlbum(album.id)}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -1482,7 +1493,7 @@ export function CrateApp() {
                   key={album.id}
                   type="button"
                   className="btn-plain"
-                  onClick={() => setSubView({ type: "album", albumId: album.id })}
+                  onClick={() => openSavedAlbum(album.id)}
                   style={{ textAlign: "left", display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}
                 >
                   <CoverArtwork
@@ -1654,7 +1665,7 @@ export function CrateApp() {
                         key={album.id}
                         type="button"
                         className="btn-plain"
-                        onClick={() => setSubView({ type: "album", albumId: album.id })}
+                        onClick={() => openSavedAlbum(album.id)}
                         style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0", textAlign: "left" }}
                       >
                         <CoverArtwork title={album.title} artist={album.artistName} artworkURL={album.artworkURL} seed={album.artworkSeed} size={48} radius={5} />
@@ -1696,7 +1707,7 @@ export function CrateApp() {
                             key={album.id}
                             type="button"
                             className="btn-plain"
-                            onClick={() => setSubView({ type: "album", albumId: album.id })}
+                            onClick={() => openSavedAlbum(album.id)}
                             style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0", textAlign: "left" }}
                           >
                             <CoverArtwork title={album.title} artist={album.artistName} artworkURL={album.artworkURL} seed={album.artworkSeed} size={48} radius={5} />
@@ -1739,7 +1750,7 @@ export function CrateApp() {
 
                             style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0", textAlign: "left" }}
                           >
-<button className="btn-plain" style={{flexShrink:0}} aria-label={"Open details for " + track.title} onClick={() => setSubView({ type: "album", albumId: album.id })}>                            <CoverArtwork title={album.title} artist={album.artistName} artworkURL={album.artworkURL} seed={album.artworkSeed} size={44} radius={4} /></button>
+<button className="btn-plain" style={{flexShrink:0}} aria-label={"Open details for " + track.title} onClick={() => openSavedAlbum(album.id)}>                            <CoverArtwork title={album.title} artist={album.artistName} artworkURL={album.artworkURL} seed={album.artworkSeed} size={44} radius={4} /></button>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div className="serif-tile"><button className="btn-plain" style={{textAlign:"left",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis"}} aria-label={"Play " + track.title} onClick={() => playOnSpotify(track.title, album.artistName, track.spotifyURI)}>{track.title}</button></div>
                               <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>from {album.title}</div>
@@ -2006,9 +2017,10 @@ export function CrateApp() {
     if (activeAlbum) {
       return (
         <AlbumDetailView
+          key={activeAlbum.id}
           album={activeAlbum}
           shelves={library.shelves}
-          onBack={() => setSubView({ type: "root" })}
+          onBack={backFromAlbum}
           onOpenArtist={(name) => setArtistModalName(name)}
           onPlay={playOnSpotify}
           onBrowseTag={browseTag}
@@ -2066,7 +2078,8 @@ export function CrateApp() {
             <button
               key={id}
               type="button"
-              className={`tab-btn ${tab === id && subView.type === "root" ? "active" : ""}`}
+              aria-current={tab === id ? "page" : undefined}
+              className={`tab-btn ${tab === id ? "active" : ""}`}
               onClick={() => {
                 setTab(id);
                 setSubView({ type: "root" });
@@ -2104,7 +2117,7 @@ export function CrateApp() {
           albums={library.albums}
           songs={library.songs}
           onClose={() => setArtistModalName(null)}
-          onOpenAlbum={(album) => setSubView({ type: "album", albumId: album.id })}
+          onOpenAlbum={(album) => openSavedAlbum(album.id)}
           onSaveNewArtist={async (name) => {
             setArtistModalName(null);
             setAddDraft({ ...blankDraft("artist"), artistName: name, artworkSeed: name });
@@ -2410,7 +2423,7 @@ function SpotifyAlbumResult({ item, onAdd, play }: {
           {album.tracks.map((track, i) => (
             <div className="track-row" key={i}>
               <span className="mono-label">{i + 1}</span>
-              <span><button className="btn-plain" style={{textAlign:"left",minHeight:32}} aria-label={"Play " + track.title}
+              <span><button className="btn-plain" style={{textAlign:"left",minHeight:44}} aria-label={"Play " + track.title}
                 onClick={() => play(track.title, item.artistName, track.id ? "spotify:track:" + track.id : null)}>{track.title}</button></span>
               <span className="dotted-leader" />
               <span>{formatDuration(track.durationSeconds)}</span>
@@ -2470,24 +2483,41 @@ function SpotifyBrowser(props: BrowseProps) {
   const sections = { albums: "Albums", songs: "Liked Songs", artists: "Artists", playlists: "Playlists" };
   const [kind, select] = useState("albums");
   const [playlist, open] = useState<SpotifyShelf | null>(null);
-  return <section style={{ padding: "12px 18px" }}>
-    <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 34 }}>Your Spotify Library</h1>
-    <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 16 }}>
+  const playlistScroll = useRef(0);
+  const header = <>
+    <h1 className="serif-display">Your Spotify Library</h1>
+    <div className="sp-sections" role="group" aria-label="Spotify library">
       {Object.entries(sections).map(([key, label]) =>
-        <button key={key} aria-pressed={kind === key} className={kind === key ? "btn-primary" : "btn-outline"}
-          style={{ padding: "9px 11px", whiteSpace: "nowrap", fontSize: 13, width: "auto" }}
-          onClick={() => { select(key); open(null); }}>{label}</button>)}
+        <button key={key} aria-pressed={kind === key} className="btn-plain"
+          onClick={() => select(key)}>{label}</button>)}
     </div>
-    <div hidden={!!playlist}><SpotifyRows key={kind} {...props} kind={kind} open={open} /></div>
+  </>;
+  return <section className="sp-screen">
+    <div hidden={!!playlist}>
+      <SpotifyRows key={kind} {...props} header={header} kind={kind} open={p => {
+        playlistScroll.current = window.scrollY;
+        open(p);
+      }} />
+    </div>
     {playlist && <>
-      <button className="btn-plain" onClick={() => open(null)}>← All playlists</button>
-      <h2 style={{ overflowWrap: "anywhere" }}>{playlist.title}</h2>
+      <SpotifyBack label="Playlists" back={() => {
+        open(null);
+        requestAnimationFrame(() => window.scrollTo(0, playlistScroll.current));
+      }} />
+      <h1 className="serif-display">{playlist.title}</h1>
       <SpotifyRows {...props} kind="items" playlist={playlist.id} open={open} />
     </>}
   </section>;
 }
 
-function SpotifyRows({ play, cache, library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
+function SpotifyBack({ label, back }: { label: string; back: () => void }) {
+  return <button type="button" className="btn-plain sp-back" onClick={back} aria-label={"Back to " + label}>
+    <ChevronLeft size={19} /><span>{label}</span>
+  </button>;
+}
+
+function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
+  header?: React.ReactNode; parentName?: string;
   kind: string; playlist?: string; artist?: string; group?: string; open: (p: SpotifyShelf) => void;
 }): React.ReactElement {
   const [performer, setPerformer] = useState<SpotifyCatalogItem | null>(null);
@@ -2557,35 +2587,36 @@ function SpotifyRows({ play, cache, library, add, busy, kind, playlist = "", art
       <button className="btn-outline" disabled={busy} aria-label={"Add " + item.title + " to Crate"}
         onClick={() => { setAddError(false); add(item).catch(() => setAddError(true)); }}>+ Add</button>;
   }
-  if (performer) return <section className="sp-browser">
-    <button className="btn-plain" onClick={() => {
-      setPerformer(null);
-      setAddError(false);
-      requestAnimationFrame(() => window.scrollTo(0, position.current));
-    }}>← Back to artists</button>
-    <header className="sp-record">
-      <ArtistPortrait name={performer.title} imageURL={performer.artworkURL} seed={performer.artworkSeed} size={104} />
-      <h2>{performer.title}</h2>
-      {action(performer)}
-      {addError && <small role="alert">Couldn’t open this artist. Try again.</small>}
-    </header>
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
-      {Object.entries({ album: "Albums", single: "Singles & EPs", compilation: "Compilations", appears_on: "Appears on" })
-        .map(([key, label]) => <button key={key} aria-pressed={category === key}
-          className={category === key ? "btn-primary" : "btn-outline"}
-          style={{ padding: "9px 12px", fontSize: 13, width: "auto" }}
-          onClick={() => setCategory(key)}>{label}</button>)}
-    </div>
-    <SpotifyRows play={play} cache={cache} key={category} library={library} add={add} busy={busy} kind="releases"
-      artist={performer.id} group={category} open={open} />
-  </section>;
-  if (album) return <SpotifyRecord play={play} item={album} action={action} failed={addError} back={() => {
+  if (performer) {
+    const artistHeader = <>
+      <SpotifyBack label="Artists" back={() => {
+        setPerformer(null);
+        setAddError(false);
+        requestAnimationFrame(() => window.scrollTo(0, position.current));
+      }} />
+      <header className="sp-record">
+        <ArtistPortrait name={performer.title} imageURL={performer.artworkURL} seed={performer.artworkSeed} size={104} />
+        <h1>{performer.title}</h1>
+        {action(performer)}
+        {addError && <small role="alert">Couldn’t open this artist. Try again.</small>}
+      </header>
+      <div className="sp-sections sp-categories" role="group" aria-label="Release type">
+        {Object.entries({ album: "Albums", single: "Singles & EPs", compilation: "Compilations", appears_on: "Appears on" })
+          .map(([key, label]) => <button key={key} aria-pressed={category === key}
+            className="btn-plain" onClick={() => setCategory(key)}>{label}</button>)}
+      </div>
+    </>;
+    return <SpotifyRows play={play} cache={cache} key={category} library={library} add={add} busy={busy} kind="releases"
+      header={artistHeader} parentName={performer.title} artist={performer.id} group={category} open={open} />;
+  }
+  if (album) return <SpotifyRecord parentName={parentName ?? "Albums"} play={play} item={album} action={action} failed={addError} back={() => {
     setAlbum(null);
     setAddError(false);
     requestAnimationFrame(() => window.scrollTo(0, position.current));
   }} />;
   const dated = kind === "songs" || kind === "albums";
   return <div className="sp-browser">
+    {header}
     <label className="sp-find"><Search size={17} />
       <input type="search" aria-label="Search this collection" placeholder="Find in this collection" value={filter} onChange={e => setFilter(e.target.value)} />
     </label>
@@ -2659,7 +2690,8 @@ function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string,
   return reversed ? matches.reverse() : matches;
 }
 
-function SpotifyRecord({ item, action, back, failed, play }: {
+function SpotifyRecord({ parentName, item, action, back, failed, play }: {
+  parentName: string;
   play: PlayMusic;
   item: SpotifyCatalogItem; action: (x: SpotifyCatalogItem) => React.ReactNode; back: () => void; failed: boolean;
 }) {
@@ -2677,11 +2709,11 @@ function SpotifyRecord({ item, action, back, failed, play }: {
     return () => controller.abort();
   }, [item.id, attempt]);
   return <section className="sp-browser">
-    <button className="btn-plain" onClick={back}>← Back to releases</button>
+    <SpotifyBack label={parentName} back={back} />
     <header className="sp-record">
       <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={176} radius={6} />
-      <h2>{item.title}</h2>
-      <small>{item.artistName}{item.releaseYear ? " · " + item.releaseYear : ""}{full && " · " + full.tracks.length + " tracks"}</small>
+      <h1>{item.title}</h1>
+      <small>{item.artistName}{item.releaseYear ? " · " + item.releaseYear : ""}{full && " · " + full.tracks.length + (full.tracks.length === 1 ? " track" : " tracks")}</small>
       <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",justifyContent:"center"}}>
         <AlbumPlay item={item} play={play} />
         {full && action(full)}
