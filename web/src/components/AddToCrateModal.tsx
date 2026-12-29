@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { CheckCircle2, Circle, Plus, Radio, X } from "lucide-react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, Circle, Plus, ChevronDown, X } from "lucide-react";
 import {
   normalizeTags,
   type AddItemDraft,
@@ -93,6 +93,35 @@ export function AddToCrateModal({
   const [newShelfName, setNewShelfName] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [expanded, setExpanded] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const panel = dialog.current!;
+    const top = window.scrollY;
+    const body = document.body;
+    const saved = { position: body.style.position, top: body.style.top, width: body.style.width };
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    Object.assign(body.style, { position: "fixed", top: "-" + top + "px", width: "100%" });
+    panel.showModal();
+    return () => {
+      panel.close();
+      Object.assign(body.style, saved);
+      root.style.overflow = overflow;
+      window.scrollTo({ top, behavior: "instant" });
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const area = scroll.current;
+    if (!area || !toggle.current) return;
+    area.scrollTop = expanded ? toggle.current.offsetTop - 10 : 0;
+  }, [expanded]);
   const isManual = !draft.spotifyID && !draft.albumTitle && !draft.artistName && !draft.songTitle;
 
   const primaryTitle =
@@ -159,6 +188,7 @@ export function AddToCrateModal({
 
   const handleSave = async () => {
     if (!canSave || saving) return;
+    setSaveError(false);
     setSaving(true);
     try {
       const isoDiscovered = discoveryDate(discoveredDate);
@@ -214,37 +244,41 @@ export function AddToCrateModal({
         });
       }
       onClose();
+    } catch {
+      setSaveError(true);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+    <dialog ref={dialog} className="sheet-backdrop add-dialog" aria-labelledby="add-heading"
+      onCancel={e => { e.preventDefault(); if (!saving) onClose(); }}
+      onClick={e => { if (e.target === e.currentTarget && !saving) onClose(); }}>
+      <div className="sheet-panel">
         <div className="sheet-grab" />
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "8px 20px 12px",
-          }}
-        >
-          <h2 className="serif-title">Add to Crate</h2>
-          <button
-            type="button"
-            className="btn-icon-circle"
-            onClick={onClose}
-            aria-label="Close"
-            style={{ width: "30px", height: "30px", background: "var(--paper-sunken)", border: "none" }}
-          >
-            <X size={15} />
+        <div className="add-heading">
+          <span className="small-caps-label">{isManual ? "Manual entry" : kind}</span>
+          <button type="button" className="btn-icon-circle" disabled={saving} onClick={onClose} aria-label="Close">
+            <X size={17} />
           </button>
         </div>
-
-        <div className="sheet-scroll" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+        <div ref={scroll} className="sheet-scroll">
           {isManual ? (
+            <>
+              <h2 id="add-heading" className="serif-title">Add to Crate</h2>
+          <div className="segmented" role="group" aria-label="Entry type">
+            {(["album", "artist", "song"] as CrateItemKind[]).map((k) => (
+              <button
+                key={k} aria-pressed={kind === k}
+                type="button"
+                className={`segmented-btn ${kind === k ? "active" : ""}`}
+                onClick={() => setKind(k)}
+              >
+                {k.charAt(0).toUpperCase() + k.slice(1)}
+              </button>
+            ))}
+          </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               {kind === "album" && (
                 <>
@@ -300,65 +334,20 @@ export function AddToCrateModal({
                 </>
               )}
             </div>
+            </>
           ) : (
-            <div
-              className="paper-card"
-              style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px" }}
-            >
+            <div className="add-preview">
               {kind === "artist" ? (
-                <ArtistPortrait
-                  name={artistName}
-                  imageURL={draft.artistImageURL}
-                  seed={draft.artworkSeed}
-                  size={54}
-                />
+                <ArtistPortrait name={artistName} imageURL={draft.artistImageURL ?? draft.artworkURL} seed={draft.artworkSeed} size={168} />
               ) : (
-                <CoverArtwork
-                  title={primaryTitle}
-                  artist={artistName}
-                  artworkURL={draft.artworkURL}
-                  seed={draft.artworkSeed}
-                  size={54}
-                  radius={6}
-                />
+                <CoverArtwork title={primaryTitle} artist={artistName} artworkURL={draft.artworkURL}
+                  seed={draft.artworkSeed} size={168} radius={7} />
               )}
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div
-                  className="serif-tile"
-                  style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-                >
-                  {primaryTitle || artistName}
-                </div>
-                {kind !== "artist" && (
-                  <div
-                    style={{
-                      fontSize: "0.85rem",
-                      color: "var(--ink-secondary)",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {artistName}
-                  </div>
-                )}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    fontSize: "0.75rem",
-                    color: "var(--ink-tertiary)",
-                    marginTop: "2px",
-                  }}
-                >
-                  <Radio size={11} />
-                  <span>{draft.sourceLabel}</span>
-                </div>
-              </div>
+              <h2 id="add-heading">{primaryTitle}</h2>
+              {kind !== "artist" && <span>{artistName}</span>}
+              <p>Does this belong in your Crate?</p>
             </div>
           )}
-
           {isAlreadySaved && (
             <div
               style={{
@@ -372,20 +361,11 @@ export function AddToCrateModal({
               Already in your Crate — saving will add another copy.
             </div>
           )}
-
-          <div className="segmented" role="tablist">
-            {(["album", "artist", "song"] as CrateItemKind[]).map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={`segmented-btn ${kind === k ? "active" : ""}`}
-                onClick={() => setKind(k)}
-              >
-                {k.charAt(0).toUpperCase() + k.slice(1)}
-              </button>
-            ))}
-          </div>
-
+          <button ref={toggle} type="button" className="btn-plain add-toggle" aria-expanded={expanded}
+            aria-controls="add-details" onClick={() => setExpanded(value => !value)}>
+            {expanded ? "Hide details" : "Add more details"} <ChevronDown size={17}/>
+          </button>
+          <div id="add-details" hidden={!expanded}>
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <span className="small-caps-label">Rating</span>
             <InteractiveStars rating={rating} onChange={setRating} size={24} />
@@ -543,15 +523,10 @@ export function AddToCrateModal({
           )}
 
           <DiscoveryField value={discoveredDate} onChange={setDiscoveredDate} />
+          </div>
         </div>
-
-        <div
-          style={{
-            borderTop: "1px solid var(--rule)",
-            padding: "12px 20px",
-            background: "var(--paper)",
-          }}
-        >
+        <div className="add-footer">
+          {saveError && <p role="alert">Couldn’t save. Please try again.</p>}
           <button
             type="button"
             className="btn-primary"
@@ -559,10 +534,10 @@ export function AddToCrateModal({
             disabled={!canSave || saving}
             onClick={handleSave}
           >
-            {saving ? "Saving…" : "Save to Crate"}
+            {saving ? "Saving…" : isAlreadySaved ? "Add another copy" : "Add to Crate"}
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

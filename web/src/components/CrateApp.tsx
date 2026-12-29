@@ -412,10 +412,7 @@ export function CrateApp() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      showToast("Could not save album");
-      return;
-    }
+    if (!res.ok) throw new Error("Album save failed");
     const created = (await res.json()) as AlbumItem;
     setLibrary((prev) => ({
       ...prev,
@@ -480,7 +477,7 @@ export function CrateApp() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return;
+    if (!res.ok) throw new Error("Save failed");
     const created = (await res.json()) as ArtistItem;
     setLibrary((prev) => ({ ...prev, artists: [created, ...prev.artists] }));
     showToast(`Saved artist ${created.name}`);
@@ -511,7 +508,7 @@ export function CrateApp() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return;
+    if (!res.ok) throw new Error("Save failed");
     const created = (await res.json()) as SongItem;
     setLibrary((prev) => ({ ...prev, songs: [created, ...prev.songs] }));
     showToast(`Saved “${created.title}”`);
@@ -2105,19 +2102,10 @@ export function CrateApp() {
           songs={library.songs}
           onClose={() => setArtistModalName(null)}
           onOpenAlbum={(album) => setSubView({ type: "album", albumId: album.id })}
-          onSaveNewArtist={(name) =>
-            saveArtist({
-              name,
-              imageURL: null,
-              artworkSeed: name,
-              spotifyID: null,
-              spotifyURI: null,
-              rating: 0,
-              notes: "",
-              tags: [],
-              discoveredAt: null,
-            })
-          }
+          onSaveNewArtist={async (name) => {
+            setArtistModalName(null);
+            setAddDraft({ ...blankDraft("artist"), artistName: name, artworkSeed: name });
+          }}
           onBrowseTag={browseTag}
           onUpdateArtist={updateArtist}
           onOpenInSpotify={openInSpotify}
