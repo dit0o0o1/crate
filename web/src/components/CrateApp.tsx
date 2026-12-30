@@ -105,7 +105,7 @@ function rankCatalog(items: SpotifyCatalogItem[], query: string) {
 }
 
 function matchesTags(tags: string[], selected: string[]) {
-  return selected.every(tag => tags.includes(tag));
+  return !selected.length || selected.some(tag => tags.includes(tag));
 }
 
 function TagRow({ tags, selected, onChange, home = false, onBrowse }: {
@@ -145,7 +145,7 @@ function TagRow({ tags, selected, onChange, home = false, onBrowse }: {
           );
         })}
       </div>
-      {selected.length > 1 && <small className={home ? "screen-pad" : undefined}>Matches all selected tags</small>}
+      {selected.length > 1 && <small className={home ? "screen-pad" : undefined}>Matches any selected tag</small>}
     </section>
   );
 }
@@ -212,6 +212,7 @@ export function CrateApp() {
 
   // All Albums state
   const [sortOption, setSortOption] = useState<SortOption>("dateAdded");
+  const [albumsReversed, setAlbumsReversed] = useState(false);
   const [albumSelection, setAlbumSelection] = useState<string[]>([]);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">("grid");
 
@@ -1231,6 +1232,7 @@ export function CrateApp() {
             return a.title.localeCompare(b.title);
         }
       });
+    if (albumsReversed) filtered.reverse();
 
     const groupsByMonth = sortOption === "dateAdded" || sortOption === "dateDiscovered";
     const grouped: Array<{ title: string; items: AlbumItem[] }> = [];
@@ -1352,17 +1354,23 @@ export function CrateApp() {
             className="crate-select"
             aria-label="Sort albums"
             value={sortOption}
-            onChange={(e) => setSortOption(e.target.value as SortOption)}
+            onChange={(e) => { setSortOption(e.target.value as SortOption); setAlbumsReversed(false); }}
             style={{ width: "auto", borderRadius: "999px", padding: "6px 12px", fontSize: "0.78rem", color: "var(--accent)", fontWeight: 500 }}
           >
-            <option value="dateAdded">Sort: Date added</option>
-            <option value="dateDiscovered">Sort: Discovered</option>
-            <option value="rating">Sort: Rating</option>
-            <option value="artist">Sort: Artist</option>
-            <option value="releaseYear">Sort: Release year</option>
-            <option value="title">Sort: Title</option>
+            <option value="dateAdded">Date added</option>
+            <option value="releaseYear">Release date</option>
+            <option value="dateDiscovered">Discovered</option>
+            <option value="rating">Rating</option>
+            <option value="artist">Artist</option>
+            <option value="title">Title</option>
           </select>
-
+          <button type="button" className="btn-plain" aria-label="Reverse sort order"
+            aria-pressed={albumsReversed} title="Reverse sort order"
+            style={{ display: "grid", placeItems: "center", width: 40, height: 40, color: "var(--accent)" }}
+            onClick={() => setAlbumsReversed(value => !value)}>
+            {(["artist", "title"].includes(sortOption) !== albumsReversed)
+              ? <ArrowUp size={19} /> : <ArrowDown size={19} />}
+          </button>
           <span style={{ flex: 1 }} />
 
           <div style={{ display: "inline-flex", background: "var(--paper-sunken)", padding: "3px", borderRadius: "999px", gap: "2px" }}>
@@ -1407,7 +1415,7 @@ export function CrateApp() {
 
         <TagRow tags={albumTags} selected={selected} onChange={setAlbumSelection} />
         {!filtered.length ? (
-          <p>No albums match all selected tags.</p>
+          <p>No albums match these tags.</p>
         ) : groupsByMonth ? (
           grouped.map((group) => (
             <div key={group.title} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -2550,8 +2558,8 @@ function AlbumPlay({ item, play }: { item: SpotifyCatalogItem; play: PlayMusic }
 type BrowseProps = { play: PlayMusic; cache: SpotifyCache; library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
 
 function SpotifyBrowser({linkButton, linkBox, ...props}: BrowseProps & {linkButton: React.ReactNode; linkBox: React.ReactNode}) {
-  const sections = { albums: "Albums", songs: "Liked Songs", artists: "Artists", playlists: "Playlists" };
-  const [kind, select] = useState("albums");
+  const sections = { artists: "Artists", albums: "Albums", songs: "Liked Songs", playlists: "Playlists" };
+  const [kind, select] = useState("artists");
   const [playlist, open] = useState<SpotifyShelf | null>(null);
   const playlistScroll = useRef(0);
   const header = <>
@@ -2701,10 +2709,10 @@ function SpotifyRows({ detail, returnToSearch, header, parentName, play, cache, 
       <select aria-label="Sort collection" style={{ marginRight: 0 }} value={sort}
         onChange={e => { setSort(e.target.value); setReversed(false); }}>
         <option value="default">{dated || kind === "artists" ? "Recently added" : "Spotify order"}</option>
-        <option value="title">{kind === "artists" ? "Alphabetical" : "Title"}</option>
-        {kind !== "artists" && <option value="artist">{kind === "playlists" ? "Creator" : "Artist"}</option>}
         {kind === "releases" && <option value="date">Release date</option>}
         {(dated || kind === "items") && <option value="year">Release year</option>}
+        <option value="title">{kind === "artists" ? "Alphabetical" : "Title"}</option>
+        {kind !== "artists" && <option value="artist">{kind === "playlists" ? "Creator" : "Artist"}</option>}
       </select>
       <button type="button" className="btn-plain" style={{ marginRight: "auto", color: "var(--accent)", flexShrink: 0 }}
         aria-label="Reverse sort order" aria-pressed={reversed} title="Reverse sort order"
