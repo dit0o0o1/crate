@@ -144,6 +144,8 @@ export function CrateApp() {
   const [searchScope, setSearchScope] = useState<"crate" | "spotify">("crate");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchTag, setSearchTag] = useState<string | null>(null);
+  const [searchDetail, setSearchDetail] = useState<SpotifyCatalogItem | null>(null);
+  const searchPosition = useRef(0);
   const [spotifyResults, setSpotifyResults] = useState<SpotifyCatalogItem[]>([]);
   const [resultsQuery, setResultsQuery] = useState("");
   const searchingSpotify = !!searchQuery.trim() && searchQuery.trim() !== resultsQuery;
@@ -1626,7 +1628,27 @@ export function CrateApp() {
     );
   };
 
+  function chooseSearchResult(item: SpotifyCatalogItem) {
+    if (item.kind === "song") {
+      void playOnSpotify(item.title, item.artistName, item.spotifyURI);
+      return;
+    }
+    searchPosition.current = window.scrollY;
+    rememberScreen(item.kind === "album" ? "record" : "collection");
+    setSearchDetail(item);
+    window.scrollTo(0, 0);
+  }
+
   const renderSearchTab = () => {
+    if (searchDetail) return <section className="sp-screen">
+      <SpotifyRows key={searchDetail.id} kind="search" detail={searchDetail}
+        play={playOnSpotify} cache={spotifyCache} library={library} busy={!!hydratingId}
+        add={item => openSpotifyItemForAdd(item, "Found on Spotify")} open={() => {}}
+        returnToSearch={() => {
+          setSearchDetail(null);
+          requestAnimationFrame(() => window.scrollTo(0, searchPosition.current));
+        }} />
+    </section>;
     const q = searchQuery.trim().toLowerCase();
 
     const matchingAlbums = library.albums.filter((a) => {
@@ -1907,31 +1929,25 @@ export function CrateApp() {
                 No Spotify results for “{searchQuery}”.
               </div>
             ) : (
-              spotifyResults.map((item) => item.kind === "album" ? (
-                <SpotifyAlbumResult play={playOnSpotify} key={item.id} item={item} onAdd={(album) => setAddDraft(draftFromSpotify(album, "Found on Spotify"))} />
-              ) : (
-                <div key={`${item.kind}-${item.id}`} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "4px 0" }}>
-                  {item.kind === "artist" ? (
-                    <ArtistPortrait name={item.title} imageURL={item.artworkURL} seed={item.artworkSeed} size={48} />
-                  ) : (
-                    <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={48} radius={5} />
-                  )}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="serif-tile" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {item.kind === "song" ? <button className="btn-plain" onClick={() => playOnSpotify(item.title, item.artistName, item.spotifyURI)}>{item.title}</button> : item.title}
-                    </div>
-                    <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {item.kind === "artist" ? "Artist" : `${item.artistName} · ${item.kind}`}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-                    disabled={hydratingId !== null}
-                    onClick={() => openSpotifyItemForAdd(item, "Found on Spotify")}
-                  >
-                    <Plus size={13} /> {hydratingId === item.id ? "…" : "Add"}
+              spotifyResults.map(item => (
+                <div key={item.kind + item.id} style={{display:"flex",alignItems:"center",gap:12}}>
+                  <button className="btn-plain sp-item" type="button"
+                    aria-label={(item.kind === "song" ? "Play " : "Open " + item.kind + " ") + item.title}
+                    onClick={() => chooseSearchResult(item)}>
+                    {item.kind === "artist" ?
+                      <ArtistPortrait name={item.title} imageURL={item.artworkURL} seed={item.artworkSeed} size={48} /> :
+                      <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={48} radius={5} />}
+                    <span className="sp-copy">{item.title}
+                      <small style={{ display:"block", color:"var(--ink-secondary)", font:"13px/1.5 system-ui" }}>
+                        {item.kind === "artist" ? "Artist" : item.artistName + " · " + item.kind}
+                      </small>
+                    </span>
+                    {item.kind === "song" ? <Play size={15}/> : <ChevronRight size={16}/>}
+                  </button>
+                  <button type="button" className="btn-outline" disabled={hydratingId !== null}
+                    aria-label={"Add " + item.title + " to Crate"}
+                    onClick={() => openSpotifyItemForAdd(item, "Found on Spotify")}>
+                    <Plus size={13}/> {hydratingId === item.id ? "…" : "Add"}
                   </button>
                 </div>
               ))
@@ -2198,6 +2214,7 @@ export function CrateApp() {
               onClick={() => {
                 const main = document.querySelector<HTMLElement>("main[data-swipe]");
                 if (main && tab !== id) backLayers.delete(main);
+                setSearchDetail(null);
                 setTab(id);
                 setSubView({ type: "root" });
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2480,77 +2497,6 @@ function WelcomeSignInScreen({
   );
 }
 
-function SpotifyAlbumResult({ item, onAdd, play }: {
-  play: PlayMusic;
-  item: SpotifyCatalogItem;
-  onAdd: (album: SpotifyCatalogItem) => void;
-}) {
-  const [album, setAlbum] = useState(item);
-  const [expanded, setExpanded] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function open(add: boolean) {
-    if (!add && expanded) {
-      setExpanded(false);
-      return;
-    }
-    setFailed(false);
-    setLoading(true);
-    try {
-      let full = album;
-      if (!full.tracks.length) {
-        const response = await fetch(`/api/spotify/hydrate?kind=album&id=${encodeURIComponent(item.id)}`);
-        if (!response.ok) throw new Error();
-        full = await response.json();
-        setAlbum(full);
-      }
-      if (add) onAdd(full);
-      else setExpanded(true);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <button className="btn-plain" disabled={loading} aria-expanded={expanded}
-          style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0, textAlign: "left" }}
-          onClick={() => open(false)}>
-          <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={48} radius={5} />
-          <span style={{ minWidth: 0 }}>
-            <span className="serif-tile" style={{ display: "block" }}>{item.title}</span>
-            <small style={{ color: "var(--ink-secondary)" }}>{item.artistName} · Album</small>
-            <small style={{ display: "block", color: "var(--accent)" }}>
-              {loading ? "Loading…" : expanded ? "Hide tracks" : "View tracks"}
-            </small>
-          </span>
-        </button>
-        <button className="btn-primary" style={{ padding: "6px 12px", fontSize: "0.78rem" }}
-          disabled={loading} onClick={() => open(true)}><Plus size={13} /> Add</button>
-      </div>
-      {failed && <small role="alert">Couldn’t load tracks. Tap again to retry.</small>}
-      {expanded && (
-        <div className="paper-card" style={{ padding: 12, marginTop: 8, fontSize: "0.85rem" }}>
-          <AlbumPlay item={album} play={play} />
-          {!album.tracks.length && "No tracks listed on Spotify."}
-          {album.tracks.map((track, i) => (
-            <div className="track-row" key={i}>
-              <span className="mono-label">{i + 1}</span>
-              <span><button className="btn-plain" style={{textAlign:"left",minHeight:44}} aria-label={"Play " + track.title}
-                onClick={() => play(track.title, item.artistName, track.id ? "spotify:track:" + track.id : null)}>{track.title}</button></span>
-              <span className="dotted-leader" />
-              <span>{formatDuration(track.durationSeconds)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function TagActions({ tag, tags, onChange }: {
   tag: string;
@@ -2633,11 +2579,12 @@ function SpotifyBack({ label, back, layer = "collection" }: { layer?: string; la
   </button>;
 }
 
-function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
+function SpotifyRows({ detail, returnToSearch, header, parentName, play, cache, library, add, busy, kind, playlist = "", artist = "", group = "album", open }: BrowseProps & {
+  detail?: SpotifyCatalogItem; returnToSearch?: () => void;
   header?: React.ReactNode; parentName?: string;
   kind: string; playlist?: string; artist?: string; group?: string; open: (p: SpotifyShelf) => void;
 }): React.ReactElement {
-  const [performer, setPerformer] = useState<SpotifyCatalogItem | null>(null);
+  const [performer, setPerformer] = useState<SpotifyCatalogItem | null>(detail?.kind === "artist" ? detail : null);
   const [category, setCategory] = useState("album");
   const cacheKey = JSON.stringify([kind, playlist, artist, group]);
   const [initial] = useState(() => {
@@ -2646,7 +2593,7 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
   });
   const [page, setPage] = useState<SpotifyPage>(initial ?? { items: [], playlists: [], next: null });
   const [visible, show] = useState(60);
-  const [request, navigate] = useState({ cursor: "", skip: !!initial });
+  const [request, navigate] = useState({ cursor: "", skip: !!initial || !!detail });
   const [loading, setLoading] = useState(!initial);
   const [error, fail] = useState(0);
   const [addError, setAddError] = useState(false);
@@ -2680,7 +2627,7 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
   const [reversed, setReversed] = useState(false);
   const [grid, setGrid] = useState(false);
   const [filter, setFilter] = useState("");
-  const [album, setAlbum] = useState<SpotifyCatalogItem | null>(null);
+  const [album, setAlbum] = useState<SpotifyCatalogItem | null>(detail?.kind === "album" ? detail : null);
   const position = useRef(0);
   const query = filter.trim().toLowerCase();
   const scan = reversed || !!query || sort !== "default";
@@ -2706,7 +2653,8 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
   }
   if (performer) {
     const artistHeader = <>
-      <SpotifyBack label="Artists" back={() => {
+      <SpotifyBack label={detail ? "Search" : "Artists"} back={() => {
+        if (returnToSearch) return returnToSearch();
         setPerformer(null);
         setAddError(false);
         requestAnimationFrame(() => window.scrollTo(0, position.current));
@@ -2726,7 +2674,8 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
     return <SpotifyRows play={play} cache={cache} key={category} library={library} add={add} busy={busy} kind="releases"
       header={artistHeader} parentName={performer.title} artist={performer.id} group={category} open={open} />;
   }
-  if (album) return <SpotifyRecord parentName={parentName ?? "Albums"} play={play} item={album} action={action} failed={addError} back={() => {
+  if (album) return <SpotifyRecord parentName={detail ? "Search" : parentName ?? "Albums"} play={play} item={album} action={action} failed={addError} back={() => {
+    if (returnToSearch) return returnToSearch();
     setAlbum(null);
     setAddError(false);
     requestAnimationFrame(() => window.scrollTo(0, position.current));
