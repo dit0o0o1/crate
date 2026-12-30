@@ -340,6 +340,8 @@ export function CrateApp() {
       .map(([tag]) => tag);
   }, [library]);
 
+  const [artistFilter, setArtistFilter] = useState("");
+  const artistEntries = useMemo(() => new Map(library.artists.map(a => [a.name.trim().toLowerCase(), a] as const)), [library.artists]);
   const artistNames = useMemo(() => {
     const names = new Map<string, string>();
     for (const name of [
@@ -351,6 +353,20 @@ export function CrateApp() {
     }
     return [...names.values()].sort((a, b) => a.localeCompare(b));
   }, [library]);
+  const recentArtists = useMemo(() => {
+    const latest = new Map<string, string>();
+    for (const item of [...library.albums, ...library.songs]) {
+      const key = item.artistName.trim().toLowerCase();
+      if (item.addedAt > (latest.get(key) || "")) latest.set(key, item.addedAt);
+    }
+    const date = (name: string) => {
+      const key = name.toLowerCase();
+      return artistEntries.get(key)?.addedAt || latest.get(key) || "";
+    };
+    return [...artistNames].sort((a,b) =>
+      Number(artistEntries.has(b.toLowerCase())) - Number(artistEntries.has(a.toLowerCase())) ||
+      date(b).localeCompare(date(a))).slice(0,12);
+  }, [artistEntries, artistNames, library.albums, library.songs]);
 
   const favoriteTrackCount = useMemo(() => {
     const albumFavs = library.albums.reduce(
@@ -726,8 +742,43 @@ export function CrateApp() {
     }
   };
 
+  const linkButton = <button type="button" className="btn-outline" disabled={importingLink}
+    style={{padding:"8px 11px",fontSize:13,minHeight:40,flexShrink:0}}
+    onClick={handlePasteFromClipboard}>
+    <ClipboardPaste size={14}/>{importingLink ? "Importing…" : "Paste Link"}
+  </button>;
+  const linkBox = <>
+          {showLinkBox && (
+            <div className="paper-card" style={{ padding: 10, display: "flex", gap: 8, marginBottom: 12 }}>
+              <input
+                className="crate-input"
+                style={{ minWidth: 0 }} aria-label="Spotify link" placeholder="Paste Spotify link"
+                value={linkInput}
+                onChange={(e) => setLinkInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && importSpotifyLink(linkInput)}
+                autoFocus
+              />
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={importingLink || !linkInput.trim()}
+                onClick={() => importSpotifyLink(linkInput)}
+              >
+                {importingLink ? "…" : "Import"}
+              </button>
+              <button
+                type="button"
+                className="btn-plain"
+                aria-label="Close paste box"
+                onClick={() => setShowLinkBox(false)}
+              >
+                <X size={16} color="var(--ink-tertiary)" />
+              </button>
+            </div>
+          )}
+  </>;
   const renderArtist = (name: string) => {
-    const saved = library.artists.find((a) => a.name.toLowerCase() === name.toLowerCase());
+    const saved = artistEntries.get(name.toLowerCase());
     return (
       <button
         key={name}
@@ -786,7 +837,7 @@ export function CrateApp() {
           </div>
         </div>
 
-        {/* Live Spotify Now Playing + Paste Link */}
+        {/* Now playing */}
         <div className="screen-pad" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           {!nowPlaying && (loadingAuth || refreshingNow) ? (
             <div className="paper-card" style={{ minHeight: 70, display: "flex", alignItems: "center", gap: 12, padding: "10px 12px" }} aria-hidden="true">
@@ -877,51 +928,6 @@ export function CrateApp() {
             </div>
           )}
 
-          {/* Paste Spotify Link */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn-outline"
-              style={{ padding: "6px 13px", fontSize: "0.78rem" }}
-              disabled={importingLink}
-              onClick={handlePasteFromClipboard}
-            >
-              <ClipboardPaste size={13} />
-              {importingLink ? "Importing…" : "Paste Spotify Link"}
-            </button>
-            <span style={{ fontSize: "0.72rem", color: "var(--ink-tertiary)" }}>
-              In Spotify: Share → Copy Link
-            </span>
-          </div>
-
-          {showLinkBox && (
-            <div className="paper-card" style={{ padding: "10px", display: "flex", gap: "8px" }}>
-              <input
-                className="crate-input"
-                placeholder="Paste open.spotify.com or spotify.link URL…"
-                value={linkInput}
-                onChange={(e) => setLinkInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && importSpotifyLink(linkInput)}
-                autoFocus
-              />
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={importingLink || !linkInput.trim()}
-                onClick={() => importSpotifyLink(linkInput)}
-              >
-                {importingLink ? "…" : "Import"}
-              </button>
-              <button
-                type="button"
-                className="btn-plain"
-                aria-label="Close paste box"
-                onClick={() => setShowLinkBox(false)}
-              >
-                <X size={16} color="var(--ink-tertiary)" />
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Welcome Empty State or Curated Shelves */}
@@ -939,7 +945,7 @@ export function CrateApp() {
               <SectionRuleHeader title="Start Your Collection" />
               <h2 className="serif-title2">Only the records you truly love.</h2>
               <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--ink-secondary)", lineHeight: 1.5 }}>
-                Add an album from what&apos;s playing on Spotify, search Spotify, or paste a Spotify link—then add your rating, tags, and a short liner note.
+                Add music from Spotify or search for a favorite to start your collection.
               </p>
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
                 <button
@@ -964,27 +970,15 @@ export function CrateApp() {
           </div>
         ) : (
           <>
-            <div className="screen-pad" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button className="btn-outline" onClick={() => {
-                rememberScreen("root");
-                setSubView({ type: "allArtists" });
-                window.scrollTo(0, 0);
-              }}>All artists ({artistNames.length}) <ArrowRight size={14} /></button>
-              <button className="btn-outline" onClick={() => {
-                setSearchQuery("");
-                setSearchTag(null);
-                setSearchScope("crate");
-                setTab("search");
-                window.scrollTo(0, 0);
-              }}>Tags ({allTags.length}) <ArrowRight size={14} /></button>
-            </div>
+
             {library.albums.length > 0 && (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div className="screen-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <h2 className="serif-title2">Recently Added</h2>
+                  <h2 className="serif-title2">Albums</h2>
                   <button
                     type="button"
                     className="btn-plain"
+                  aria-label="See all albums"
                     onClick={() => { rememberScreen("root"); setSubView({ type: "allAlbums" }); window.scrollTo(0, 0); }}
                     style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.85rem", color: "var(--ink-secondary)" }}
                   >
@@ -1002,7 +996,34 @@ export function CrateApp() {
                 </div>
               </div>
             )}
-
+            {recentArtists.length > 0 && (
+              <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div className="screen-pad" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                  <h2 className="serif-title2">Artists</h2>
+                  <button type="button" className="btn-plain" aria-label="See all artists"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "0.85rem", color: "var(--ink-secondary)" }}
+                    onClick={() => {
+                      rememberScreen("root");
+                      setArtistFilter("");
+                      setSubView({ type: "allArtists" });
+                      window.scrollTo(0, 0);
+                    }}>
+                    See all <ArrowRight size={13} />
+                  </button>
+                </div>
+                <div className="shelf-scroll">
+                  {recentArtists.map(name => {
+                    const entry = artistEntries.get(name.toLowerCase());
+                    return <button key={name} type="button" className="btn-plain"
+                      style={{ width: 132, flexShrink: 0, display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}
+                      onClick={() => setArtistModalName(name)}>
+                      <ArtistPortrait name={name} imageURL={entry?.imageURL} seed={entry?.artworkSeed || name} size={132} />
+                      <span className="serif-tile" style={{width:"100%", overflow:"hidden", whiteSpace:"nowrap", textOverflow:"ellipsis"}}>{name}</span>
+                    </button>;
+                  })}
+                </div>
+              </section>
+            )}
             {library.shelves.map((shelf) => {
               const shelfAlbums = shelf.albumIds
                 .map((id) => library.albums.find((a) => a.id === id))
@@ -1054,35 +1075,13 @@ export function CrateApp() {
               );
             })}
 
-            {(library.artists.length > 0 || library.songs.length > 0) && (
+            {library.songs.length > 0 && (
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div className="screen-pad">
-                  <SectionRuleHeader title="Saved Artists & Songs" />
+                  <h2 className="serif-title2">Songs</h2>
                 </div>
                 <div className="shelf-scroll">
-                  {library.artists.map((artist) => (
-                    <button
-                      key={artist.id}
-                      type="button"
-                      className="paper-card"
-                      onClick={() => setArtistModalName(artist.name)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "10px",
-                        padding: "8px 12px",
-                        flexShrink: 0,
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <ArtistPortrait name={artist.name} imageURL={artist.imageURL} seed={artist.artworkSeed} size={40} />
-                      <div>
-                        <div className="serif-tile">{artist.name}</div>
-                        <div style={{ fontSize: "0.72rem", color: "var(--ink-secondary)" }}>Artist</div>
-                      </div>
-                    </button>
-                  ))}
+
                   {library.songs.map((song) => (
                     <div
                       key={song.id}
@@ -1120,7 +1119,15 @@ export function CrateApp() {
                 </div>
               </div>
             )}
-
+            <div className="screen-pad" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button className="btn-outline" onClick={() => {
+                setSearchQuery("");
+                setSearchTag(null);
+                setSearchScope("crate");
+                setTab("search");
+                window.scrollTo(0, 0);
+              }}>Tags ({allTags.length}) <ArrowRight size={14} /></button>
+            </div>
             {library.albums.length > 0 && (
               <div className="screen-pad">
                 <button
@@ -1906,16 +1913,10 @@ export function CrateApp() {
               <span style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>
                 Live Spotify catalog
               </span>
-              <button
-                type="button"
-                className="btn-outline"
-                style={{ padding: "5px 11px", fontSize: "0.75rem" }}
-                onClick={handlePasteFromClipboard}
-              >
-                <ClipboardPaste size={12} /> Paste Link
-              </button>
-            </div>
+              {linkButton}
 
+            </div>
+            {linkBox}
             {searchingSpotify ? (
               <div style={{ padding: "32px 0", textAlign: "center", fontSize: "0.86rem", color: "var(--ink-secondary)" }}>
                 Searching Spotify…
@@ -2158,6 +2159,7 @@ export function CrateApp() {
       );
     }
     if (subView.type === "allArtists") {
+      const filtered = artistNames.filter(name => name.toLowerCase().includes(artistFilter.trim().toLowerCase()));
       return (
         <div className="screen-pad" style={{ display: "grid", gap: 12 }}>
           <button data-crate-back="root" className="btn-plain" style={{ justifySelf: "start" }} onClick={() => {
@@ -2168,8 +2170,14 @@ export function CrateApp() {
             }}>
             <ChevronLeft size={15} /> Library
           </button>
-          <h2 className="serif-title2">All artists ({artistNames.length})</h2>
-          {artistNames.map(renderArtist)}
+          <h1 className="serif-display">All Artists</h1>
+          <label className="sp-find">
+            <Search size={17} />
+            <input type="search" aria-label="Find an artist" placeholder="Find an artist" value={artistFilter}
+              onChange={event => setArtistFilter(event.target.value)} />
+          </label>
+          {filtered.length ? filtered.map(renderArtist) : <p>No matching artists.</p>}
+
         </div>
       );
     }
@@ -2181,7 +2189,7 @@ export function CrateApp() {
     }
     if (tab === "library") return renderLibraryTab();
     if (tab === "shelves") return renderShelvesTab();
-    if (tab === "spotify") return <SpotifyBrowser play={playOnSpotify} cache={spotifyCache} library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
+    if (tab === "spotify") return <SpotifyBrowser linkButton={linkButton} linkBox={linkBox} play={playOnSpotify} cache={spotifyCache} library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
     if (tab === "search") return renderSearchTab();
     return renderProfileTab();
   })();
@@ -2542,13 +2550,17 @@ function AlbumPlay({ item, play }: { item: SpotifyCatalogItem; play: PlayMusic }
 
 type BrowseProps = { play: PlayMusic; cache: SpotifyCache; library: LibraryPayload; add: (item: SpotifyCatalogItem) => Promise<void>; busy: boolean };
 
-function SpotifyBrowser(props: BrowseProps) {
+function SpotifyBrowser({linkButton, linkBox, ...props}: BrowseProps & {linkButton: React.ReactNode; linkBox: React.ReactNode}) {
   const sections = { albums: "Albums", songs: "Liked Songs", artists: "Artists", playlists: "Playlists" };
   const [kind, select] = useState("albums");
   const [playlist, open] = useState<SpotifyShelf | null>(null);
   const playlistScroll = useRef(0);
   const header = <>
-    <h1 className="serif-display">Your Spotify Library</h1>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap",marginBottom:16}}>
+      <h1 className="serif-display" style={{margin:0}}>Spotify</h1>
+      {linkButton}
+    </div>
+    {linkBox}
     <div className="sp-sections" role="group" aria-label="Spotify library">
       {Object.entries(sections).map(([key, label]) =>
         <button key={key} aria-pressed={kind === key} className="btn-plain"
