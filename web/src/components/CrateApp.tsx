@@ -80,6 +80,8 @@ export function CrateApp() {
   });
   const [spotifyCache] = useState<SpotifyCache>(() => new Map());
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [openingFailed, setOpeningFailed] = useState(false);
+  const [openingAttempt, retryOpening] = useState(0);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [authErrorBanner] = useState(() =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("authError")
@@ -187,30 +189,40 @@ export function CrateApp() {
         setNowPlaying(data.item);
         setNowPlayingActive(data.isCurrentlyPlaying);
       }
+    } catch {
+      // Keep the previous playback state on a temporary network failure.
     } finally {
       setRefreshingNow(false);
     }
   }, []);
 
-  // Bootstrap session
+  // Verify the session and fetch its archive in one request.
   useEffect(() => {
-    (async () => {
+    const controller = new AbortController();
+    async function openArchive() {
       try {
-        const res = await fetch("/api/me", { cache: "no-store" });
-        const data = (await res.json()) as MeResponse;
-        setMe(data);
-        if (data.authenticated) {
-          await Promise.all([loadLibrary(), refreshNowPlaying()]);
-        }
-      } finally {
+        const res = await fetch("/api/me?archive=1", {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (!res.ok) throw new Error("Archive unavailable");
+        const { archive, ...session } = await res.json() as MeResponse & { archive?: LibraryPayload };
+        if (controller.signal.aborted) return;
+        if (session.authenticated && !archive) throw new Error("Missing archive");
+        if (archive) setLibrary(archive);
+        setMe(session);
         setLoadingAuth(false);
+      } catch {
+        if (!controller.signal.aborted) setOpeningFailed(true);
       }
-    })();
-  }, [loadLibrary, refreshNowPlaying]);
+    }
+    void openArchive();
+    return () => controller.abort();
+  }, [openingAttempt]);
 
   // Auto-refresh Spotify Now Playing whenever user switches back to Crate
   useEffect(() => {
     if (!me?.authenticated) return;
+    void refreshNowPlaying();
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         refreshNowPlaying();
@@ -563,7 +575,13 @@ export function CrateApp() {
           style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px" }}
         >
           <div className="serif-title" style={{ letterSpacing: "0.14em" }}>CRATE</div>
-          <div style={{ fontSize: "0.85rem", color: "var(--ink-secondary)" }}>Opening your archive…</div>
+          {openingFailed ? <>
+            <span role="alert">Couldn’t open your archive.</span>
+            <button className="btn-outline" onClick={() => {
+              setOpeningFailed(false);
+              retryOpening(n => n + 1);
+            }}>Try again</button>
+          </> : <div role="status" style={{ fontSize: "0.85rem", color: "var(--ink-secondary)" }}>Opening your archive…</div>}
         </div>
       </div>
     );

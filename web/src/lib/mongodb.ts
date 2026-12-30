@@ -9,7 +9,7 @@ export function isMongoConfigured(): boolean {
   return Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim().length > 0);
 }
 
-export async function getDb(): Promise<Db> {
+export async function getDb({ ensureIndexes = true } = {}): Promise<Db> {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
     throw new Error("MONGODB_URI environment variable is not set.");
@@ -20,14 +20,17 @@ export async function getDb(): Promise<Db> {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 8000,
     });
-    globalThis._crateMongoClientPromise = client.connect();
+    globalThis._crateMongoClientPromise = client.connect().catch(error => {
+      globalThis._crateMongoClientPromise = undefined;
+      throw error;
+    });
   }
 
   const client = await globalThis._crateMongoClientPromise;
   const dbName = process.env.MONGODB_DB || "crate";
   const db = client.db(dbName);
 
-  if (!globalThis._crateMongoIndexesReady) {
+  if (ensureIndexes && !globalThis._crateMongoIndexesReady) {
     globalThis._crateMongoIndexesReady = true;
     await Promise.all([
       db.collection("users").createIndex({ spotifyUserId: 1 }, { unique: true }),

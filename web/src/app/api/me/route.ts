@@ -1,11 +1,17 @@
+import { readArchive } from "@/lib/archive";
 import { NextRequest, NextResponse } from "next/server";
 import { isMongoConfigured } from "@/lib/mongodb";
 import { getSessionUser } from "@/lib/session";
 import { getRedirectUri, isSpotifyConfigured } from "@/lib/spotify";
 
 export async function GET(request: NextRequest) {
+  const start = performance.now();
   const user = await getSessionUser();
+  const verified = performance.now();
+  const archive = user && request.nextUrl.searchParams.get("archive") === "1"
+    ? await readArchive(user.userId) : undefined;
   return NextResponse.json({
+    archive,
     authenticated: Boolean(user),
     user,
     configured: {
@@ -13,5 +19,10 @@ export async function GET(request: NextRequest) {
       spotify: isSpotifyConfigured(),
     },
     redirectUri: getRedirectUri(request.nextUrl.origin),
+  }, {
+    headers: {
+      "Cache-Control": "private, no-store",
+      "Server-Timing": `session;dur=${(verified - start).toFixed(1)}, archive;dur=${(performance.now() - verified).toFixed(1)}`,
+    },
   });
 }
