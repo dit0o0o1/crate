@@ -55,7 +55,7 @@ function AlbumSheet({ label, close, children }: {
   }, []);
 
   return (
-    <dialog ref={dialog} aria-label={label} className="sheet-backdrop add-dialog"
+    <dialog ref={dialog} aria-label={label} className="sheet-backdrop add-dialog" style={{ overflow: "hidden" }}
       onCancel={e => { e.preventDefault(); close(); }}
       onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
       onClick={e => {
@@ -64,6 +64,82 @@ function AlbumSheet({ label, close, children }: {
       }}>
       {children}
     </dialog>
+  );
+}
+
+function ShelfHeader({ title, close }: { title: string; close: () => void }) {
+  const drag = React.useRef<{
+    id: number; start: number; y: number; time: number; speed: number;
+  } | null>(null);
+  const closing = React.useRef(false);
+
+  function start(e: React.PointerEvent<HTMLDivElement>) {
+    if (!e.isPrimary || e.button !== 0 || closing.current || drag.current ||
+        (e.target as Element).closest("button")) return;
+    const header = e.currentTarget;
+    const panel = header.parentElement!;
+    header.setPointerCapture(e.pointerId);
+    panel.style.animation = "none";
+    panel.getAnimations().forEach(animation => animation.cancel());
+    drag.current = { id: e.pointerId, start: e.clientY, y: e.clientY, time: e.timeStamp, speed: 0 };
+  }
+
+  function move(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const elapsed = e.timeStamp - d.time;
+    if (elapsed > 0 && e.clientY !== d.y) {
+      d.speed = (e.clientY - d.y) / elapsed;
+      d.y = e.clientY;
+      d.time = e.timeStamp;
+    }
+    const offset = Math.max(0, e.clientY - d.start);
+    e.currentTarget.parentElement!.style.transform = `translateY(${offset}px)`;
+  }
+
+  function finish(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (e.type === "pointerup") move(e);
+    drag.current = null;
+    const panel = e.currentTarget.parentElement!;
+    const distance = Math.max(0, d.y - d.start);
+    const flick = distance >= 28 && e.timeStamp - d.time < 90 && d.speed > 0.55;
+    const dismiss = e.type === "pointerup" && (distance >= panel.offsetHeight * 0.24 || flick);
+    const from = panel.style.transform || "none";
+    panel.style.transform = dismiss ? "translateY(105%)" : "";
+    closing.current = dismiss;
+    if (!distance || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (dismiss) close();
+      return;
+    }
+    const animation = panel.animate(
+      [{ transform: from }, { transform: panel.style.transform || "none" }],
+      { duration: dismiss ? 170 : 210, easing: "cubic-bezier(.2,.7,.3,1)" }
+    );
+    if (dismiss) animation.onfinish = close;
+  }
+
+  return (
+    <div style={{ touchAction: "none", userSelect: "none", WebkitUserSelect: "none", flexShrink: 0, display: "flow-root", cursor: "grab" }}
+      onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+      onPointerCancel={finish} onLostPointerCapture={finish}>
+      <div className="sheet-grab" />
+      <div style={{ padding: "4px 20px 12px", display: "flex", gap: 12, justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+        <div style={{ minWidth: 0 }}>
+          <h3 className="serif-title2">Add to shelf</h3>
+          <div style={{ overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: "var(--ink-secondary)" }}>{title}</div>
+        </div>
+        <button
+          type="button"
+          className="btn-plain"
+          style={{ color: "var(--accent)", fontWeight: 600, minHeight: 44 }}
+          onClick={close}
+        >
+          Done
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -648,21 +724,7 @@ export function AlbumDetailView({
       {showShelfSheet && createPortal(
         <AlbumSheet label="Add to shelf" close={() => setShowShelfSheet(false)}>
           <div className="sheet-panel" style={{ height: "min(68dvh, 540px)", maxHeight: "90dvh" }}>
-            <div className="sheet-grab" />
-            <div style={{ padding: "4px 20px 12px", display: "flex", gap: 12, justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
-              <div style={{ minWidth: 0 }}>
-                <h3 className="serif-title2">Add to shelf</h3>
-                <div style={{ overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: "var(--ink-secondary)" }}>{album.title}</div>
-              </div>
-              <button
-                type="button"
-                className="btn-plain"
-                style={{ color: "var(--accent)", fontWeight: 600, minHeight: 44 }}
-                onClick={() => setShowShelfSheet(false)}
-              >
-                Done
-              </button>
-            </div>
+            <ShelfHeader title={album.title} close={() => setShowShelfSheet(false)} />
             <div className="sheet-scroll" style={{ flex: "1 1 0", minHeight: 0, overflowY: "auto" }}>
               {!shelves.length && <p>Create your first shelf below to add this album.</p>}
               <div>
