@@ -13,7 +13,6 @@ import {
 import {
   formatCatalog,
   formatDuration,
-  formatShortDate,
   formatTotalMinutes,
   paletteForSeed,
   discoveryDate,
@@ -21,7 +20,6 @@ import {
 } from "@/lib/format";
 import type { AlbumItem, ShelfItem, TrackItem } from "@/lib/types";
 import {
-  DiscoveredStamp,
   DiscoveryField,
   InteractiveStars,
   SectionRuleHeader,
@@ -29,6 +27,39 @@ import {
   TapeTag,
   VinylSleeve,
 } from "./EditorialUI";
+
+function AlbumSheet({ label, close, children }: {
+  label: string;
+  close: () => void;
+  children: React.ReactNode;
+}) {
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const panel = dialog.current!;
+    const top = window.scrollY;
+    const body = document.body;
+    const saved = { position: body.style.position, top: body.style.top, width: body.style.width };
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    Object.assign(body.style, { position: "fixed", top: "-" + top + "px", width: "100%" });
+    panel.showModal();
+    return () => {
+      panel.close();
+      Object.assign(body.style, saved);
+      root.style.overflow = overflow;
+      window.scrollTo({ top, behavior: "instant" });
+    };
+  }, []);
+
+  return (
+    <dialog ref={dialog} aria-label={label} className="sheet-backdrop add-dialog"
+      onCancel={e => { e.preventDefault(); close(); }}
+      onClick={e => { if (e.target === e.currentTarget) close(); }}>
+      {children}
+    </dialog>
+  );
+}
 
 export function AlbumDetailView({
   album,
@@ -72,6 +103,25 @@ export function AlbumDetailView({
   const [editDiscovered, setEditDiscovered] = useState(toDateInputValue(album.discoveredAt));
   const [editNewTag, setEditNewTag] = useState("");
   const [quickShelfName, setQuickShelfName] = useState("");
+
+  const [field, setField] = useState<"date" | "notes" | "read" | null>(null);
+  const [savingField, setSavingField] = useState(false);
+  const openNotes = (edit: boolean) => {
+    setEditNotes(album.notes);
+    setField(edit || !album.notes ? "notes" : "read");
+  };
+  const saveField = async () => {
+    if (savingField || !field || field === "read") return;
+    setSavingField(true);
+    try {
+      await onUpdateAlbum(album.id, field === "date"
+        ? { discoveredAt: discoveryDate(editDiscovered) }
+        : { notes: editNotes.trim() });
+      setField(null);
+    } finally {
+      setSavingField(false);
+    }
+  };
 
   const palette = paletteForSeed(album.artworkSeed);
   const containingShelves = shelves.filter((s) => s.albumIds.includes(album.id));
@@ -328,16 +378,22 @@ export function AlbumDetailView({
           <button
             type="button"
             className="btn-plain"
-            onClick={openEditor}
-            style={{ display: "flex", alignItems: "center", gap: "12px", textAlign: "left" }}
+            onClick={() => {
+              setEditDiscovered(toDateInputValue(album.discoveredAt));
+              setField("date");
+            }}
+            style={{ textAlign: "right", color: "var(--accent)", fontSize: "0.9rem", minHeight: 44 }}
           >
-            <DiscoveredStamp date={album.discoveredAt} />
-            <div>
-              <div style={{ fontSize: "0.68rem", color: "var(--ink-tertiary)" }}>Added</div>
-              <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>
-                {formatShortDate(album.addedAt)}
-              </div>
-            </div>
+            {album.discoveredAt ? (
+              <>
+                <span className="small-caps-label" style={{ display: "block", marginBottom: 4 }}>Discovered</span>
+                <time dateTime={toDateInputValue(album.discoveredAt)} className="serif-headline">
+                  {new Date(album.discoveredAt).toLocaleDateString("en-US", {
+                    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+                  })}
+                </time>
+              </>
+            ) : "When did you discover this album?"}
           </button>
         </div>
 
@@ -349,7 +405,7 @@ export function AlbumDetailView({
               <button
                 type="button"
                 className="btn-plain"
-                onClick={openEditor}
+                onClick={() => openNotes(true)}
                 style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}
               >
                 {album.notes ? "Edit" : "Add note"}
@@ -358,9 +414,9 @@ export function AlbumDetailView({
           />
           <h2 className="serif-headline">Why I love it</h2>
           {album.notes ? (
-            <div
-              onClick={openEditor}
-              style={{ display: "flex", alignItems: "flex-start", gap: "8px", cursor: "pointer" }}
+            <button type="button" className="btn-plain"
+              onClick={() => openNotes(false)}
+              style={{ display: "flex", alignItems: "flex-start", gap: "8px", textAlign: "left", minWidth: 0 }}
             >
               <span
                 style={{
@@ -373,15 +429,15 @@ export function AlbumDetailView({
               >
                 ❝
               </span>
-              <p className="serif-note" style={{ margin: 0 }}>
+              <span className="serif-note" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", minWidth: 0 }}>
                 {album.notes}
-              </p>
-            </div>
+              </span>
+            </button>
           ) : (
             <button
               type="button"
               className="btn-plain serif-note"
-              onClick={openEditor}
+              onClick={() => openNotes(true)}
               style={{ textAlign: "left", color: "var(--ink-tertiary)" }}
             >
               Write a few words about what this record means to you…
@@ -539,9 +595,43 @@ export function AlbumDetailView({
         </div>
       </div>
 
+      {field && (
+        <AlbumSheet label={field === "date" ? "Discovery date" : "Why I love it"}
+          close={() => { if (!savingField) setField(null); }}>
+          <div className="sheet-panel">
+            <div className="sheet-grab" />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 20px 12px", flexShrink: 0 }}>
+              <button type="button" className="btn-plain" disabled={savingField}
+                style={{ minHeight: 44 }} onClick={() => setField(null)}>
+                {field === "read" ? "Close" : "Cancel"}
+              </button>
+              <h3 className="serif-headline">{field === "date" ? "Discovery date" : "Why I love it"}</h3>
+              <button type="button" className="btn-plain" disabled={savingField}
+                style={{ color: "var(--accent)", fontWeight: 600, minHeight: 44 }}
+                onClick={() => field === "read" ? setField("notes") : saveField()}>
+                {field === "read" ? "Edit" : savingField ? "Saving…" : "Save"}
+              </button>
+            </div>
+            <div className="sheet-scroll">
+              <div className="small-caps-label" style={{ overflowWrap: "anywhere" }}>{album.title}</div>
+              {field === "date" ? (
+                <DiscoveryField value={editDiscovered} onChange={setEditDiscovered} />
+              ) : field === "read" ? (
+                <p className="serif-note" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{album.notes}</p>
+              ) : (
+                <textarea className="crate-textarea" aria-label="Why I love it" autoFocus
+                  placeholder="What does this record mean to you?"
+                  style={{ minHeight: "28dvh", fontSize: 16, overscrollBehavior: "contain" }}
+                  value={editNotes} onChange={e => setEditNotes(e.target.value)} />
+              )}
+            </div>
+          </div>
+        </AlbumSheet>
+      )}
+
       {/* Manage Shelves Sheet */}
       {showShelfSheet && (
-        <div className="sheet-backdrop" onClick={() => setShowShelfSheet(false)}>
+        <AlbumSheet label="Shelves" close={() => setShowShelfSheet(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" />
             <div style={{ padding: "8px 20px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -606,12 +696,12 @@ export function AlbumDetailView({
               </div>
             </div>
           </div>
-        </div>
+        </AlbumSheet>
       )}
 
       {/* Edit Album Sheet */}
       {showEditSheet && (
-        <div className="sheet-backdrop" onClick={() => setShowEditSheet(false)}>
+        <AlbumSheet label="Edit Album" close={() => setShowEditSheet(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" />
             <div style={{ padding: "8px 20px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -623,7 +713,7 @@ export function AlbumDetailView({
                 Save
               </button>
             </div>
-            <div className="sheet-scroll" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <div className="sheet-scroll">
               <input className="crate-input" placeholder="Title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
               <input className="crate-input" placeholder="Artist" value={editArtist} onChange={(e) => setEditArtist(e.target.value)} />
               <input className="crate-input" placeholder="Release year" inputMode="numeric" value={editYear} onChange={(e) => setEditYear(e.target.value)} />
@@ -681,7 +771,7 @@ export function AlbumDetailView({
               <DiscoveryField value={editDiscovered} onChange={setEditDiscovered} />
             </div>
           </div>
-        </div>
+        </AlbumSheet>
       )}
     </div>
   );
