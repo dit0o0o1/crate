@@ -1,7 +1,7 @@
 import { readArchive } from "@/lib/archive";
 import { NextRequest, NextResponse } from "next/server";
 import { isMongoConfigured } from "@/lib/mongodb";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, snapshotKey } from "@/lib/session";
 import { getRedirectUri, isSpotifyConfigured } from "@/lib/spotify";
 
 export async function GET(request: NextRequest) {
@@ -10,8 +10,10 @@ export async function GET(request: NextRequest) {
   const verified = performance.now();
   const archive = user && request.nextUrl.searchParams.get("archive") === "1"
     ? await readArchive(user.userId) : undefined;
+  const cacheKey = archive ? await snapshotKey() : undefined;
   return NextResponse.json({
     archive,
+    cacheKey,
     authenticated: Boolean(user),
     user,
     configured: {

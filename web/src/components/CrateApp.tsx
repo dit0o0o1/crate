@@ -1,4 +1,6 @@
 "use client";
+import { ArchiveReader } from "./ArchiveReader";
+import { forgetArchive, readSnapshot, rememberArchive, snapshotId } from "@/lib/snapshot";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -80,6 +82,8 @@ export function CrateApp() {
   });
   const [spotifyCache] = useState<SpotifyCache>(() => new Map());
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof readSnapshot>>>();
+  const [activeKey, setActiveKey] = useState<string>();
   const [openingFailed, setOpeningFailed] = useState(false);
   const [openingAttempt, retryOpening] = useState(0);
   const [loadingAuth, setLoadingAuth] = useState(true);
@@ -151,10 +155,11 @@ export function CrateApp() {
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Register minimal PWA service worker
+  // Prepare the offline app shell
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready)
+        .then(reg => reg.active?.postMessage("prepare-shell")).catch(() => {});
     }
     if (authErrorBanner) window.history.replaceState({}, "", "/");
   }, [authErrorBanner]);
@@ -199,25 +204,80 @@ export function CrateApp() {
   // Verify the session and fetch its archive in one request.
   useEffect(() => {
     const controller = new AbortController();
+    let finished = false;
+    void readSnapshot().then(data => {
+      if (!finished && !controller.signal.aborted) setSnapshot(data);
+    });
+    const deadline = window.setTimeout(() => {
+      controller.abort();
+      setOpeningFailed(true);
+    }, 15000);
     async function openArchive() {
       try {
         const res = await fetch("/api/me?archive=1", {
           cache: "no-store", signal: controller.signal,
         });
         if (!res.ok) throw new Error("Archive unavailable");
-        const { archive, ...session } = await res.json() as MeResponse & { archive?: LibraryPayload };
+        const { archive, cacheKey, ...session } = await res.json() as MeResponse & { archive?: LibraryPayload; cacheKey?: string };
         if (controller.signal.aborted) return;
         if (session.authenticated && !archive) throw new Error("Missing archive");
-        if (archive) setLibrary(archive);
+        finished = true;
+        setSnapshot(undefined);
+        if (archive) {
+          if (snapshotId() && cacheKey !== snapshotId()) { window.location.reload(); return; }
+          setActiveKey(cacheKey && cacheKey === snapshotId() ? cacheKey : undefined);
+          setLibrary(archive);
+        } else {
+          setActiveKey(undefined);
+          void forgetArchive();
+        }
         setMe(session);
         setLoadingAuth(false);
       } catch {
         if (!controller.signal.aborted) setOpeningFailed(true);
+      } finally {
+        window.clearTimeout(deadline);
       }
     }
     void openArchive();
-    return () => controller.abort();
+    return () => { window.clearTimeout(deadline); controller.abort(); };
   }, [openingAttempt]);
+
+  useEffect(() => {
+    if (!activeKey || loadingAuth) return;
+    const timer = window.setTimeout(() => void rememberArchive(activeKey, library), 150);
+    return () => window.clearTimeout(timer);
+  }, [activeKey, library, loadingAuth]);
+
+  useEffect(() => {
+    const key = activeKey ?? snapshot?.id;
+    function checkAccount() {
+      if (key && snapshotId() !== key) window.location.reload();
+    }
+    function reconnect() {
+      if (!loadingAuth) return;
+      setOpeningFailed(false);
+      retryOpening(n => n+1);
+    }
+    function offline() {
+      if (!activeKey || loadingAuth) return;
+      setSnapshot({id:activeKey, archive:library, saved:Date.now()});
+      setOpeningFailed(true);
+      setLoadingAuth(true);
+    }
+    window.addEventListener("online", reconnect);
+    window.addEventListener("offline", offline);
+    window.addEventListener("pageshow", checkAccount);
+    document.addEventListener("visibilitychange", checkAccount);
+    const poll = key ? window.setInterval(checkAccount, 10000) : undefined;
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("pageshow", checkAccount);
+      document.removeEventListener("visibilitychange", checkAccount);
+    };
+  }, [loadingAuth, activeKey, snapshot, library]);
 
   // Auto-refresh Spotify Now Playing whenever user switches back to Crate
   useEffect(() => {
@@ -566,6 +626,9 @@ export function CrateApp() {
   };
 
   // MARK: - Loading / Auth Gate
+
+  if (loadingAuth && snapshot) return <ArchiveReader {...snapshot} failed={openingFailed}
+    retry={() => { setOpeningFailed(false); retryOpening(n => n+1); }} />;
 
   if (loadingAuth) {
     return (
@@ -1944,7 +2007,9 @@ export function CrateApp() {
               className="btn-plain"
               onClick={async () => {
                 spotifyCache.clear();
-                await fetch("/api/auth/logout", { method: "POST" });
+                const result = await fetch("/api/auth/logout", { method: "POST" });
+                if (!result.ok) { showToast("Couldn’t sign out"); return; }
+                await forgetArchive();
                 window.location.reload();
               }}
               style={{
@@ -2008,7 +2073,9 @@ export function CrateApp() {
               if (!window.confirm("Clear your entire Crate library? This permanently deletes your albums, artists, songs, and shelves.")) {
                 return;
               }
-              await fetch("/api/library", { method: "DELETE" });
+              const result = await fetch("/api/library", { method: "DELETE" });
+              if (!result.ok) { showToast("Couldn’t clear library"); return; }
+              await forgetArchive();
               setLibrary({ albums: [], artists: [], songs: [], shelves: [] });
               showToast("Cleared library");
             }}
