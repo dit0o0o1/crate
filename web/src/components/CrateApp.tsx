@@ -214,7 +214,9 @@ function ClearLibrary({ archive, user, onCleared }: {
           style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--accent)", paddingBlock: 18 }}>
           <Download size={16} /> Export a copy first
         </a>
-        <label htmlFor="clear-confirm">Type <strong>{CLEAR_LIBRARY_PHRASE}</strong> to confirm</label>
+        <p style={{ margin: 0 }}>
+          <label htmlFor="clear-confirm">Type <strong>{CLEAR_LIBRARY_PHRASE}</strong> to confirm</label>
+        </p>
         <input className="crate-input" id="clear-confirm" value={phrase} disabled={busy}
           autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck={false}
           style={{ marginBlock: 12, fontSize: 16 }} onChange={e => setPhrase(e.target.value)} />
