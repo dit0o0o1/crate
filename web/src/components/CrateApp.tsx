@@ -104,7 +104,10 @@ export function CrateApp() {
   const [subView, setSubView] = useState<SubView>({ type: "root" });
   const albumOrigin = useRef<{ view: SubView; top: number }>({ view: { type: "root" }, top: 0 });
   function openSavedAlbum(albumId: string) {
-    if (subView.type !== "album") albumOrigin.current = { view: subView, top: window.scrollY };
+    if (subView.type !== "album") {
+      rememberScreen("saved");
+      albumOrigin.current = { view: subView, top: window.scrollY };
+    }
     setSubView({ type: "album", albumId });
     window.scrollTo(0, 0);
   }
@@ -961,6 +964,7 @@ export function CrateApp() {
           <>
             <div className="screen-pad" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button className="btn-outline" onClick={() => {
+                rememberScreen("root");
                 setSubView({ type: "allArtists" });
                 window.scrollTo(0, 0);
               }}>All artists ({artistNames.length}) <ArrowRight size={14} /></button>
@@ -979,7 +983,7 @@ export function CrateApp() {
                   <button
                     type="button"
                     className="btn-plain"
-                    onClick={() => setSubView({ type: "allAlbums" })}
+                    onClick={() => { rememberScreen("root"); setSubView({ type: "allAlbums" }); window.scrollTo(0, 0); }}
                     style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.85rem", color: "var(--ink-secondary)" }}
                   >
                     See all <ArrowRight size={13} />
@@ -1029,7 +1033,7 @@ export function CrateApp() {
                     <button
                       type="button"
                       className="btn-plain"
-                      onClick={() => setSubView({ type: "shelf", shelfId: shelf.id })}
+                      onClick={() => { rememberScreen("root"); setSubView({ type: "shelf", shelfId: shelf.id }); window.scrollTo(0, 0); }}
                       style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.85rem", color: "var(--ink-secondary)", whiteSpace: "nowrap" }}
                     >
                       See all <ArrowRight size={13} />
@@ -1120,7 +1124,7 @@ export function CrateApp() {
                 <button
                   type="button"
                   className="paper-card"
-                  onClick={() => setSubView({ type: "allAlbums" })}
+                  onClick={() => { rememberScreen("root"); setSubView({ type: "allAlbums" }); window.scrollTo(0, 0); }}
                   style={{
                     width: "100%",
                     padding: "16px",
@@ -1285,8 +1289,13 @@ export function CrateApp() {
           <button
             type="button"
             className="btn-icon-circle"
-            onClick={() => setSubView({ type: "root" })}
-            aria-label="Back"
+            onClick={() => {
+              const main = document.querySelector<HTMLElement>("main[data-swipe]");
+              const top = main && backLayers.get(main)?.get("root")?.top;
+              setSubView({ type: "root" });
+              requestAnimationFrame(() => window.scrollTo(0, top ?? 0));
+            }}
+            data-crate-back="root" aria-label="Back"
             style={{ marginBottom: "14px" }}
           >
             <ChevronLeft size={19} />
@@ -1425,7 +1434,7 @@ export function CrateApp() {
                 key={shelf.id}
                 type="button"
                 className="paper-card"
-                onClick={() => setSubView({ type: "shelf", shelfId: shelf.id })}
+                onClick={() => { rememberScreen("root"); setSubView({ type: "shelf", shelfId: shelf.id }); window.scrollTo(0, 0); }}
                 style={{
                   padding: "16px",
                   textAlign: "left",
@@ -1516,8 +1525,13 @@ export function CrateApp() {
           <button
             type="button"
             className="btn-icon-circle"
-            onClick={() => setSubView({ type: "root" })}
-            aria-label="Back"
+            onClick={() => {
+              const main = document.querySelector<HTMLElement>("main[data-swipe]");
+              const top = main && backLayers.get(main)?.get("root")?.top;
+              setSubView({ type: "root" });
+              requestAnimationFrame(() => window.scrollTo(0, top ?? 0));
+            }}
+            data-crate-back="root" aria-label="Back"
           >
             <ChevronLeft size={19} />
           </button>
@@ -2130,7 +2144,12 @@ export function CrateApp() {
     if (subView.type === "allArtists") {
       return (
         <div className="screen-pad" style={{ display: "grid", gap: 12 }}>
-          <button data-crate-back="" className="btn-plain" style={{ justifySelf: "start" }} onClick={() => setSubView({ type: "root" })}>
+          <button data-crate-back="root" className="btn-plain" style={{ justifySelf: "start" }} onClick={() => {
+              const main = document.querySelector<HTMLElement>("main[data-swipe]");
+              const top = main && backLayers.get(main)?.get("root")?.top;
+              setSubView({ type: "root" });
+              requestAnimationFrame(() => window.scrollTo(0, top ?? 0));
+            }}>
             <ChevronLeft size={15} /> Library
           </button>
           <h2 className="serif-title2">All artists ({artistNames.length})</h2>
@@ -2177,6 +2196,8 @@ export function CrateApp() {
               aria-current={tab === id ? "page" : undefined}
               className={`tab-btn ${tab === id ? "active" : ""}`}
               onClick={() => {
+                const main = document.querySelector<HTMLElement>("main[data-swipe]");
+                if (main && tab !== id) backLayers.delete(main);
                 setTab(id);
                 setSubView({ type: "root" });
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2606,8 +2627,8 @@ function SpotifyBrowser(props: BrowseProps) {
   </section>;
 }
 
-function SpotifyBack({ label, back }: { label: string; back: () => void }) {
-  return <button type="button" data-crate-back="" className="btn-plain sp-back" onClick={back} aria-label={"Back to " + label}>
+function SpotifyBack({ label, back, layer = "collection" }: { layer?: string; label: string; back: () => void }) {
+  return <button type="button" data-crate-back={layer} className="btn-plain sp-back" onClick={back} aria-label={"Back to " + label}>
     <ChevronLeft size={19} /><span>{label}</span>
   </button>;
 }
@@ -2748,6 +2769,7 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
         </>;
         return <article key={item.id + ":" + index}>
           {canOpen ? <button className="btn-plain sp-item" onClick={() => {
+            rememberScreen("kind" in item && item.kind === "album" ? "record" : "collection");
             position.current = window.scrollY;
             setAddError(false);
             if (!("kind" in item)) open(item);
@@ -2805,7 +2827,7 @@ function SpotifyRecord({ parentName, item, action, back, failed, play }: {
     return () => controller.abort();
   }, [item.id, attempt]);
   return <section className="sp-browser">
-    <SpotifyBack label={parentName} back={back} />
+    <SpotifyBack layer="record" label={parentName} back={back} />
     <header className="sp-record">
       <CoverArtwork title={item.title} artist={item.artistName} artworkURL={item.artworkURL} seed={item.artworkSeed} size={176} radius={6} />
       <h1>{item.title}</h1>
@@ -2828,6 +2850,22 @@ function SpotifyRecord({ parentName, item, action, back, failed, play }: {
 }
 
 // Route a deliberate edge swipe through the visible screen's existing Back action.
+// Retain only the parent views of the current navigation path, in memory.
+type BackLayer = { view: HTMLElement; top: number; offsets: number[] };
+const backLayers = new WeakMap<HTMLElement, Map<string, BackLayer>>();
+function rememberScreen(key: string) {
+  const main = document.querySelector<HTMLElement>("main[data-swipe]");
+  if (!main || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const layers = backLayers.get(main) ?? new Map<string, BackLayer>();
+  const view = main.cloneNode(true) as HTMLElement;
+  view.removeAttribute("data-swipe");
+  view.removeAttribute("style");
+  view.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+  const offsets = Array.from(main.querySelectorAll(".shelf-scroll"), node => node.scrollLeft);
+  layers.set(key, { view, top: window.scrollY, offsets });
+  backLayers.set(main, layers);
+}
+
 function installEdgeBack(main: HTMLElement) {
   let start: { x: number; y: number; at: number; button: HTMLButtonElement } | null = null;
   let dragging = false;
@@ -2839,15 +2877,82 @@ function installEdgeBack(main: HTMLElement) {
     'button[data-crate-back], button[aria-label="Back"]'
   )).find(button => !button.disabled && button.getClientRects().length > 0);
 
-  function reset() {
-    if (dragging) {
-      main.style.removeProperty("translate");
-      main.style.removeProperty("opacity");
+  let layer: HTMLDivElement | null = null;
+  let settling = false;
+  let timer = 0;
+  let frame = 0;
+  let width = 1;
+  let lastX = 0;
+  let lastTime = 0;
+  let velocity = 0;
+
+  function reveal(button: HTMLButtonElement) {
+    width = main.clientWidth || window.innerWidth;
+    const parent = backLayers.get(main)?.get(button.dataset.crateBack || "saved");
+    layer = document.createElement("div");
+    layer.inert = true;
+    layer.setAttribute("aria-hidden", "true");
+    layer.style.cssText = "position:fixed;inset:0;overflow:hidden;pointer-events:none;background:var(--paper);z-index:1;will-change:transform";
+    if (parent) {
+      layer.append(parent.view);
+      parent.view.style.transform = "translateY(-" + parent.top + "px)";
     }
-    start = null;
-    dragging = false;
+    main.before(layer);
+    if (parent) parent.view.querySelectorAll(".shelf-scroll").forEach((node,i) => {
+      node.scrollLeft = parent.offsets[i] || 0;
+    });
+    main.style.background = "var(--paper)";
+    main.style.boxShadow = "-5px 0 24px rgba(0,0,0,.14)";
+    main.style.willChange = "transform";
   }
+  function draw(x: number) {
+    if (!layer) return;
+    const offset = Math.max(0, Math.min(width, x));
+    main.style.transform = "translate3d(" + offset + "px,0,0)";
+    layer.style.transform = "translate3d(" + ((offset - width) * .24) + "px,0,0)";
+  }
+  function reset() {
+    window.clearTimeout(timer);
+    window.cancelAnimationFrame(frame);
+    if (layer) {
+      layer.remove();
+      layer = null;
+      for (const prop of ["transition","transform","background","box-shadow","will-change","pointer-events"])
+        main.style.removeProperty(prop);
+    }
+    settling = dragging = false;
+    start = null;
+  }
+  function settle(commit: boolean) {
+    if (settling) return;
+    const button = start?.button;
+    const complete = () => {
+      if (commit && button && !blocked() && button === visibleBack()) {
+        button.click();
+        if (layer) {
+          // Keep the preview in place until React and scroll restoration have finished.
+          frame = window.requestAnimationFrame(() => {
+            frame = window.requestAnimationFrame(reset);
+          });
+          return;
+        }
+      }
+      reset();
+    };
+    settling = true;
+    start = null;
+    if (!layer || reduced.matches) return complete();
+    main.style.pointerEvents = "none";
+    const remaining = commit ? width - lastX : lastX;
+    const ms = Math.round(Math.max(115, Math.min(265, remaining / Math.max(1.25, Math.abs(velocity)))));
+    main.style.transition = layer.style.transition = "transform " + ms + "ms cubic-bezier(.2,.75,.25,1)";
+    draw(commit ? width : 0);
+    timer = window.setTimeout(complete, ms + 15);
+  }
+  function cancel() { settle(false); }
   function begin(event: TouchEvent) {
+    if (settling) return;
+    if (dragging) return cancel();
     reset();
     if (event.touches.length !== 1 || event.defaultPrevented) return;
     const point = event.touches[0];
@@ -2857,44 +2962,46 @@ function installEdgeBack(main: HTMLElement) {
     if (!(event.target instanceof Element) ||
         event.target.closest("input,textarea,select,[contenteditable],.shelf-scroll,[role=slider]")) return;
     const button = visibleBack();
+    lastTime = event.timeStamp;
+    lastX = velocity = 0;
     if (button) start = { x: point.clientX, y: point.clientY, at: event.timeStamp, button };
   }
   function move(event: TouchEvent) {
     if (!start) return;
-    if (event.touches.length !== 1 || !event.cancelable) return reset();
+    if (event.touches.length !== 1 || !event.cancelable) return cancel();
     const dx = event.touches[0].clientX - start.x;
     const dy = Math.abs(event.touches[0].clientY - start.y);
     if (!dragging && Math.max(Math.abs(dx), dy) < 8) return;
-    if (dx <= 0 || dx < dy * 1.4) return reset();
+    if (!dragging && (dx <= 0 || dx < dy * 1.4)) return reset();
     event.preventDefault();
+    if (!dragging && !reduced.matches) reveal(start.button);
     dragging = true;
-    if (!reduced.matches) {
-      main.style.translate = Math.min(dx * 0.48, 110) + "px 0";
-      main.style.opacity = String(1 - Math.min(dx / 1200, 0.14));
-    }
+    velocity = (dx - lastX) / Math.max(1, event.timeStamp - lastTime);
+    lastTime = event.timeStamp;
+    lastX = dx;
+    draw(dx);
   }
   function finish(event: TouchEvent) {
-    const from = start;
-    const active = dragging;
-    reset();
-    if (!from || !active || event.touches.length || !event.changedTouches.length) return;
+    if (settling) return;
+    if (!start || !dragging || event.touches.length || !event.changedTouches.length) return cancel();
     if (event.cancelable) event.preventDefault();
-    const dx = event.changedTouches[0].clientX - from.x;
-    const dy = Math.abs(event.changedTouches[0].clientY - from.y);
-    const speed = dx / Math.max(1, event.timeStamp - from.at);
-    if (dx < dy * 1.4 || (dx < Math.min(100, window.innerWidth * 0.23) && !(dx >= 48 && speed >= 0.5))) return;
-    if (!blocked() && from.button === visibleBack()) from.button.click();
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = Math.abs(event.changedTouches[0].clientY - start.y);
+    if (event.timeStamp - lastTime > 90) velocity = 0;
+    const far = dx >= Math.min(150, window.innerWidth * .34);
+    const flick = dx >= 44 && velocity >= .48;
+    settle(dx >= dy * 1.2 && velocity > -.35 && (far || flick));
   }
   main.addEventListener("touchstart", begin, { passive: true });
   main.addEventListener("touchmove", move, { passive: false });
   main.addEventListener("touchend", finish, { passive: false });
-  main.addEventListener("touchcancel", reset);
+  main.addEventListener("touchcancel", cancel);
   return () => {
     reset();
     main.removeEventListener("touchstart", begin);
     main.removeEventListener("touchmove", move);
     main.removeEventListener("touchend", finish);
-    main.removeEventListener("touchcancel", reset);
+    main.removeEventListener("touchcancel", cancel);
   };
 }
 
@@ -2903,5 +3010,5 @@ function SwipeMain({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (main.current) return installEdgeBack(main.current);
   }, []);
-  return <main ref={main} className="crate-container">{children}</main>;
+  return <main data-swipe="" ref={main} className="crate-container">{children}</main>;
 }
