@@ -2749,7 +2749,7 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
       <button type="button" className="btn-plain" style={{ marginRight: "auto", color: "var(--accent)", flexShrink: 0 }}
         aria-label="Reverse sort order" aria-pressed={reversed} title="Reverse sort order"
         onClick={() => setReversed(value => !value)}>
-        {(sort === "default" || sort === "year" || sort === "date") !== reversed ? <ArrowDown size={19}/> : <ArrowUp size={19}/>}
+        {(sort === "default" || sort === "year") !== reversed ? <ArrowDown size={19}/> : <ArrowUp size={19}/>}
       </button>
       <button className="btn-plain" aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}><List size={20}/></button>
       <button className="btn-plain" aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}><LayoutGrid size={18}/></button>
@@ -2806,7 +2806,8 @@ function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string,
   if (sort !== "default") matches.sort((a,b) => {
     if (sort === "date") {
       const left = date(a), right = date(b);
-      if (left !== right) return left > right ? -1 : 1;
+      if (!left || !right) return (Number(!left) - Number(!right)) * (reversed ? -1 : 1);
+      if (left !== right) return left < right ? -1 : 1;
     }
     const primary = sort === "artist" ? collator.compare(artist(a), artist(b)) : sort === "year" ? year(b) - year(a) : 0;
     return primary || collator.compare(a.title, b.title);
