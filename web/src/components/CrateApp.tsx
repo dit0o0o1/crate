@@ -104,6 +104,52 @@ function rankCatalog(items: SpotifyCatalogItem[], query: string) {
   }).sort((a, b) => b.score - a.score || a.position - b.position).map(result => result.item);
 }
 
+function matchesTags(tags: string[], selected: string[]) {
+  return selected.every(tag => tags.includes(tag));
+}
+
+function TagRow({ tags, selected, onChange, home = false, onBrowse }: {
+  tags: string[];
+  selected: string[];
+  onChange: (tags: string[]) => void;
+  home?: boolean;
+  onBrowse?: () => void;
+}) {
+  if (!tags.length) return null;
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
+      <div className={home ? "screen-pad" : undefined} style={{ display: "flex", gap: 14, alignItems: "center" }}>
+        <h2 className={home ? "serif-title2" : "serif-headline"} style={{ flex: 1 }}>Tags</h2>
+        {selected.length > 0 && (
+          <button type="button" className="btn-plain" style={{ fontSize: "0.85rem" }}
+            onClick={() => onChange([])}>Clear ({selected.length})</button>
+        )}
+        {onBrowse && (
+          <button type="button" className="btn-plain" onClick={onBrowse}
+            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "0.85rem", color: selected.length ? "var(--accent)" : "var(--ink-secondary)" }}>
+            {selected.length ? "Show results" : "See all"} <ArrowRight size={13} />
+          </button>
+        )}
+      </div>
+      <div className="shelf-scroll" role="group" aria-label="Filter by tags"
+        style={{ gap: 8, paddingInline: home ? 20 : 0 }}>
+        {tags.map(tag => {
+          const active = selected.includes(tag);
+          return (
+            <button key={tag} type="button" aria-pressed={active}
+              className={active ? "tape-tag clickable selected" : "tape-tag clickable"}
+              style={{ flexShrink: 0, whiteSpace: "nowrap", minHeight: 36 }}
+              onClick={() => onChange(active ? selected.filter(t => t !== tag) : [...selected, tag])}>
+              {tag}{active && <X size={13} aria-hidden />}
+            </button>
+          );
+        })}
+      </div>
+      {selected.length > 1 && <small className={home ? "screen-pad" : undefined}>Matches all selected tags</small>}
+    </section>
+  );
+}
+
 export function CrateApp() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = typeof window !== "undefined" && window.localStorage.getItem("crate.theme");
@@ -166,13 +212,13 @@ export function CrateApp() {
 
   // All Albums state
   const [sortOption, setSortOption] = useState<SortOption>("dateAdded");
-  const [allAlbumsTag, setAllAlbumsTag] = useState<string | null>(null);
+  const [albumSelection, setAlbumSelection] = useState<string[]>([]);
   const [displayMode, setDisplayMode] = useState<"grid" | "list">("grid");
 
   // Search state
   const [searchScope, setSearchScope] = useState<"crate" | "spotify">("crate");
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchTag, setSearchTag] = useState<string | null>(null);
+  const [tagSelection, setTagSelection] = useState<string[]>([]);
   const [searchDetail, setSearchDetail] = useState<SpotifyCatalogItem | null>(null);
   const searchPosition = useRef(0);
   const [spotifyResults, setSpotifyResults] = useState<SpotifyCatalogItem[]>([]);
@@ -368,7 +414,7 @@ export function CrateApp() {
       .sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0].localeCompare(b[0])))
       .map(([tag]) => tag);
   }, [library]);
-
+  const searchTags = tagSelection.filter(tag => allTags.includes(tag));
   const [artistFilter, setArtistFilter] = useState("");
   const artistEntries = useMemo(() => new Map(library.artists.map(a => [a.name.trim().toLowerCase(), a] as const)), [library.artists]);
   const artistNames = useMemo(() => {
@@ -751,7 +797,7 @@ export function CrateApp() {
     setTab("search");
     setSearchScope("crate");
     setSearchQuery("");
-    setSearchTag(tag);
+    setTagSelection([tag]);
     window.scrollTo(0, 0);
   };
 
@@ -764,8 +810,11 @@ export function CrateApp() {
       });
       if (!response.ok) throw new Error();
       await loadLibrary();
-      setSearchTag((current) => current === tag ? replacement : current);
-      setAllAlbumsTag((current) => current === tag ? replacement : current);
+      const updateSelection = (current: string[]) => Array.from(new Set(
+        current.flatMap(t => t !== tag ? [t] : replacement ? [replacement] : [])
+      ));
+      setTagSelection(updateSelection);
+      setAlbumSelection(updateSelection);
     } catch {
       showToast("Couldn’t update tags. Please try again.");
     }
@@ -1148,57 +1197,13 @@ export function CrateApp() {
                 </div>
               </div>
             )}
-            <div className="screen-pad" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button className="btn-outline" onClick={() => {
+            <TagRow home tags={allTags} selected={searchTags} onChange={setTagSelection}
+              onBrowse={() => {
                 setSearchQuery("");
-                setSearchTag(null);
                 setSearchScope("crate");
                 setTab("search");
                 window.scrollTo(0, 0);
-              }}>Tags ({allTags.length}) <ArrowRight size={14} /></button>
-            </div>
-            {library.albums.length > 0 && (
-              <div className="screen-pad">
-                <button
-                  type="button"
-                  className="paper-card"
-                  onClick={() => { rememberScreen("root"); setSubView({ type: "allAlbums" }); window.scrollTo(0, 0); }}
-                  style={{
-                    width: "100%",
-                    padding: "16px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
-                >
-                  <div>
-                    <div className="small-caps-label">Your Collection</div>
-                    <div className="serif-headline" style={{ marginTop: "3px" }}>
-                      Browse All Albums
-                    </div>
-                    <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)", marginTop: "2px" }}>
-                      {library.albums.length} {library.albums.length === 1 ? "album" : "albums"} · {artistNames.length} {artistNames.length === 1 ? "artist" : "artists"}
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      width: "40px",
-                      height: "40px",
-                      borderRadius: "999px",
-                      background: "var(--accent-soft)",
-                      color: "var(--accent)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <LayoutGrid size={19} />
-                  </div>
-                </button>
-              </div>
-            )}
+              }} />
           </>
         )}
       </div>
@@ -1207,8 +1212,9 @@ export function CrateApp() {
 
   const renderAllAlbumsView = () => {
     const albumTags = Array.from(new Set(library.albums.flatMap((a) => a.tags))).sort();
+    const selected = albumSelection.filter(tag => albumTags.includes(tag));
     const filtered = library.albums
-      .filter((a) => !allAlbumsTag || a.tags.includes(allAlbumsTag))
+      .filter(a => matchesTags(a.tags, selected))
       .sort((a, b) => {
         switch (sortOption) {
           case "dateAdded":
@@ -1269,9 +1275,6 @@ export function CrateApp() {
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "3px" }}>
                   <CompactStars rating={album.rating} size={10} />
-                  <span className="mono-label" style={{ fontSize: "0.68rem", color: "var(--ink-tertiary)" }}>
-                    {formatCatalog(album.catalogNumber)}
-                  </span>
                 </div>
               </div>
             </button>
@@ -1310,12 +1313,7 @@ export function CrateApp() {
                   {album.artistName} {album.releaseYear > 0 ? `· ${album.releaseYear}` : ""}
                 </div>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "4px" }}>
-                <CompactStars rating={album.rating} accent size={10} />
-                <span className="mono-label" style={{ fontSize: "0.68rem", color: "var(--ink-tertiary)" }}>
-                  {formatCatalog(album.catalogNumber)}
-                </span>
-              </div>
+              <CompactStars rating={album.rating} accent size={10} />
             </button>
           ))}
         </div>
@@ -1365,21 +1363,6 @@ export function CrateApp() {
             <option value="title">Sort: Title</option>
           </select>
 
-          <select
-            className="crate-select"
-            aria-label="Filter by tag"
-            value={allAlbumsTag || ""}
-            onChange={(e) => setAllAlbumsTag(e.target.value || null)}
-            style={{ width: "auto", borderRadius: "999px", padding: "6px 12px", fontSize: "0.78rem" }}
-          >
-            <option value="">All tags</option>
-            {albumTags.map((t) => (
-              <option key={t} value={t}>
-                #{t}
-              </option>
-            ))}
-          </select>
-
           <span style={{ flex: 1 }} />
 
           <div style={{ display: "inline-flex", background: "var(--paper-sunken)", padding: "3px", borderRadius: "999px", gap: "2px" }}>
@@ -1422,7 +1405,10 @@ export function CrateApp() {
           </div>
         </div>
 
-        {groupsByMonth ? (
+        <TagRow tags={albumTags} selected={selected} onChange={setAlbumSelection} />
+        {!filtered.length ? (
+          <p>No albums match all selected tags.</p>
+        ) : groupsByMonth ? (
           grouped.map((group) => (
             <div key={group.title} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <SectionRuleHeader title={group.title} />
@@ -1686,9 +1672,9 @@ export function CrateApp() {
         }} />
     </section>;
     const q = searchQuery.trim().toLowerCase();
-
+    const hasTags = searchTags.length > 0;
     const matchingAlbums = library.albums.filter((a) => {
-      const tagOk = !searchTag || a.tags.includes(searchTag);
+      const tagOk = matchesTags(a.tags, searchTags);
       if (!q) return tagOk;
       return (
         tagOk &&
@@ -1700,8 +1686,8 @@ export function CrateApp() {
     });
 
     const matchingSongs = library.songs.filter((s) => {
-      const tagOk = !searchTag || s.tags.includes(searchTag);
-      if (!q) return Boolean(searchTag) && tagOk;
+      const tagOk = matchesTags(s.tags, searchTags);
+      if (!q) return hasTags && tagOk;
       return (
         tagOk &&
         (s.title.toLowerCase().includes(q) ||
@@ -1713,7 +1699,7 @@ export function CrateApp() {
     const matchingAlbumTracks = !q
       ? []
       : library.albums.flatMap((album) =>
-          !searchTag || album.tags.includes(searchTag)
+          matchesTags(album.tags, searchTags)
             ? album.tracks
                 .filter((t) => t.title.toLowerCase().includes(q))
                 .map((track) => ({ track, album }))
@@ -1722,16 +1708,15 @@ export function CrateApp() {
 
     const artistQuery = searchKey(q);
     const matchingArtists = artistNames.filter((name) => {
-      if (searchTag) {
-        const savedMatch = library.artists
-          .find((a) => a.name.toLowerCase() === name.toLowerCase())
-          ?.tags.includes(searchTag);
-        const albumMatch = library.albums.some(
-          (a) => a.artistName.toLowerCase() === name.toLowerCase() && a.tags.includes(searchTag)
-        );
-        if (!savedMatch && !albumMatch) return false;
+      if (hasTags) {
+        const key = name.toLowerCase();
+        const saved = artistEntries.get(key);
+        const byArtist = (item: AlbumItem | SongItem) =>
+          item.artistName.trim().toLowerCase() === key && matchesTags(item.tags, searchTags);
+        if (!(saved && matchesTags(saved.tags, searchTags)) &&
+            !library.albums.some(byArtist) && !library.songs.some(byArtist)) return false;
       }
-      if (!q) return Boolean(searchTag);
+      if (!q) return hasTags;
       return searchKey(name).includes(artistQuery) || library.artists.some(
         (artist) => artist.name.toLowerCase() === name.toLowerCase() && artist.tags.some((tag) => tag.includes(q))
       );
@@ -1798,32 +1783,16 @@ export function CrateApp() {
 
         {searchScope === "crate" ? (
           <>
-            {searchTag && (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                <span style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>Tag:</span>
-                <TapeTag text={searchTag} selected removable onClick={() => setSearchTag(null)} />
-                <TagActions tag={searchTag} tags={allTags} onChange={changeTag} />
+            <TagRow tags={allTags} selected={searchTags} onChange={setTagSelection} />
+            {searchTags.length === 1 && (
+              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.85rem" }}>#{searchTags[0]}</span>
+                <TagActions tag={searchTags[0]} tags={allTags} onChange={changeTag} />
               </div>
             )}
-
-            {!q && !searchTag ? (
+            {!q && !hasTags ? (
               <>
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                  <SectionRuleHeader title="Browse by Tag" />
-                  <small>Tags group albums, artists and songs across your library. Shelves hold handpicked albums. Select a tag to browse, rename or remove it.</small>
-                  {allTags.length === 0 ? (
-                    <div style={{ fontSize: "0.82rem", color: "var(--ink-tertiary)" }}>
-                      Tags you add to albums, artists, or songs will appear here.
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "9px" }}>
-                      {allTags.map((tag) => (
-                        <TapeTag key={tag} text={tag} onClick={() => setSearchTag(tag)} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-
+                {!allTags.length && <small>Tags you add to albums, artists, or songs will appear here.</small>}
                 {library.albums.length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                     <SectionRuleHeader title="Recent in Your Crate" />
@@ -1854,7 +1823,7 @@ export function CrateApp() {
                 matchingArtists.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "32px 0", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
                     <div className="serif-headline">
-                      Nothing in your Crate matches “{searchQuery || searchTag}”
+                      Nothing in your Crate matches “{searchQuery || searchTags.join(" + ")}”
                     </div>
                     <button
                       type="button"
