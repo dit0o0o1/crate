@@ -75,6 +75,35 @@ interface MeResponse {
   redirectUri: string;
 }
 
+function searchKey(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim() || value.trim().toLowerCase();
+}
+
+function rankCatalog(items: SpotifyCatalogItem[], query: string) {
+  const key = searchKey(query);
+  const words = key.split(" ");
+  const artist = items.find(item => item.kind === "artist" && searchKey(item.title) === key);
+  // Spotify ranks each type separately. Use its position within that type to break ties.
+  const positions = new Map<string, number>();
+  return items.map(item => {
+    const position = positions.get(item.kind) ?? 0;
+    positions.set(item.kind, position + 1);
+    const title = searchKey(item.title);
+    const by = searchKey(item.artistName);
+    const combined = title + " " + by;
+    let score = 0;
+    if (item === artist) score = 7;
+    else if (artist && item.kind !== "artist" && item.artistID === artist.id) score = 6;
+    else if (title === key) score = 5;
+    else if (by === key) score = 4;
+    else if (title.startsWith(key)) score = 3;
+    else if (by.startsWith(key) || combined.includes(key)) score = 2;
+    else if (words.every(word => combined.includes(word))) score = 1;
+    return { item, score, position };
+  }).sort((a, b) => b.score - a.score || a.position - b.position).map(result => result.item);
+}
+
 export function CrateApp() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = typeof window !== "undefined" && window.localStorage.getItem("crate.theme");
@@ -312,7 +341,7 @@ export function CrateApp() {
         });
         if (!res.ok) throw new Error();
         const data = (await res.json()) as { items: SpotifyCatalogItem[] };
-        if (!controller.signal.aborted) setSpotifyResults(data.items || []);
+        if (!controller.signal.aborted) setSpotifyResults(rankCatalog(data.items || [], trimmed));
       } catch {
         if (!controller.signal.aborted) setSpotifyResults([]);
       } finally {
@@ -1691,6 +1720,7 @@ export function CrateApp() {
             : []
         );
 
+    const artistQuery = searchKey(q);
     const matchingArtists = artistNames.filter((name) => {
       if (searchTag) {
         const savedMatch = library.artists
@@ -1702,10 +1732,12 @@ export function CrateApp() {
         if (!savedMatch && !albumMatch) return false;
       }
       if (!q) return Boolean(searchTag);
-      return name.toLowerCase().includes(q) || library.artists.some(
+      return searchKey(name).includes(artistQuery) || library.artists.some(
         (artist) => artist.name.toLowerCase() === name.toLowerCase() && artist.tags.some((tag) => tag.includes(q))
       );
     });
+    const topArtist = q && matchingArtists.find(name => searchKey(name) === artistQuery);
+    const otherArtists = matchingArtists.filter(name => name !== topArtist);
 
     return (
       <div className="screen-pad" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -1834,6 +1866,12 @@ export function CrateApp() {
                   </div>
                 ) : (
                   <>
+                    {topArtist && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <SectionRuleHeader title="Top result" />
+                        {renderArtist(topArtist)}
+                      </div>
+                    )}
                     {matchingAlbums.length > 0 && (
                       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                         <SectionRuleHeader title="Albums" />
@@ -1896,10 +1934,10 @@ export function CrateApp() {
                       </div>
                     )}
 
-                    {matchingArtists.length > 0 && (
+                    {otherArtists.length > 0 && (
                       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                         <SectionRuleHeader title="Artists" />
-                        {matchingArtists.map(renderArtist)}
+                        {otherArtists.map(renderArtist)}
                       </div>
                     )}
                   </>
@@ -1909,14 +1947,6 @@ export function CrateApp() {
           </>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>
-                Live Spotify catalog
-              </span>
-              {linkButton}
-
-            </div>
-            {linkBox}
             {searchingSpotify ? (
               <div style={{ padding: "32px 0", textAlign: "center", fontSize: "0.86rem", color: "var(--ink-secondary)" }}>
                 Searching Spotify…
