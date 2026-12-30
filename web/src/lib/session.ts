@@ -65,6 +65,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 export async function setSessionCookie(user: SessionUser): Promise<void> {
   const store = await cookies();
   const token = encodeSessionToken(user);
+  // Rotate on every login, including account switches.
+  store.delete("crate_snapshot");
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -77,6 +79,7 @@ export async function setSessionCookie(user: SessionUser): Promise<void> {
 export async function clearSessionCookie(): Promise<void> {
   const store = await cookies();
   store.delete(SESSION_COOKIE);
+  store.delete("crate_snapshot");
 }
 
 export async function createOAuthStateCookie(): Promise<string> {
@@ -101,4 +104,21 @@ export async function verifyAndConsumeOAuthState(incoming: string | null): Promi
   const a = Buffer.from(saved);
   const b = Buffer.from(incoming);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// A separate random key only unlocks local data. It never authenticates requests.
+export async function snapshotKey() {
+  const jar = await cookies();
+  const session = jar.get(SESSION_COOKIE)?.value;
+  if (!session || !decodeSessionToken(session)) return;
+  const existing = jar.get("crate_snapshot")?.value;
+  if (existing && /^[a-f0-9]{64}$/.test(existing)) return existing;
+  const { exp } = JSON.parse(Buffer.from(session.split(".")[0], "base64url").toString("utf8"));
+  if (!Number.isFinite(exp)) return;
+  const key = crypto.randomBytes(32).toString("hex");
+  jar.set("crate_snapshot", key, {
+    sameSite: "strict", secure: process.env.NODE_ENV === "production",
+    path: "/", expires: new Date(exp * 1000),
+  });
+  return key;
 }

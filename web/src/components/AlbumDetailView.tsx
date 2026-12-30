@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,14 +14,14 @@ import {
 import {
   formatCatalog,
   formatDuration,
-  formatShortDate,
   formatTotalMinutes,
   paletteForSeed,
+  discoveryDate,
   toDateInputValue,
 } from "@/lib/format";
 import type { AlbumItem, ShelfItem, TrackItem } from "@/lib/types";
 import {
-  DiscoveredStamp,
+  DiscoveryField,
   InteractiveStars,
   SectionRuleHeader,
   StickyRatingNote,
@@ -28,12 +29,51 @@ import {
   VinylSleeve,
 } from "./EditorialUI";
 
+function AlbumSheet({ label, close, children }: {
+  label: string;
+  close: () => void;
+  children: React.ReactNode;
+}) {
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = React.useRef(false);
+  React.useLayoutEffect(() => {
+    const panel = dialog.current!;
+    const top = window.scrollY;
+    const body = document.body;
+    const saved = { position: body.style.position, top: body.style.top, width: body.style.width };
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    Object.assign(body.style, { position: "fixed", top: "-" + top + "px", width: "100%" });
+    panel.showModal();
+    return () => {
+      panel.close();
+      Object.assign(body.style, saved);
+      root.style.overflow = overflow;
+      window.scrollTo({ top, behavior: "instant" });
+    };
+  }, []);
+
+  return (
+    <dialog ref={dialog} aria-label={label} className="sheet-backdrop add-dialog"
+      onCancel={e => { e.preventDefault(); close(); }}
+      onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
+      onClick={e => {
+        if (pressedBackdrop.current && e.target === e.currentTarget) close();
+        pressedBackdrop.current = false;
+      }}>
+      {children}
+    </dialog>
+  );
+}
+
 export function AlbumDetailView({
   album,
   shelves,
   onBack,
   onOpenArtist,
   onPlay,
+  onBrowseTag,
   onUpdateAlbum,
   onDeleteAlbum,
   onToggleShelf,
@@ -44,6 +84,7 @@ export function AlbumDetailView({
   onBack: () => void;
   onOpenArtist: (artistName: string) => void;
   onPlay: (title: string, artist: string, spotifyURI?: string | null) => void;
+  onBrowseTag: (tag: string) => void;
   onUpdateAlbum: (id: string, patch: Partial<AlbumItem>) => Promise<void>;
   onDeleteAlbum: (id: string) => Promise<void>;
   onToggleShelf: (shelf: ShelfItem, albumId: string) => Promise<void>;
@@ -68,17 +109,44 @@ export function AlbumDetailView({
   const [editDiscovered, setEditDiscovered] = useState(toDateInputValue(album.discoveredAt));
   const [editNewTag, setEditNewTag] = useState("");
   const [quickShelfName, setQuickShelfName] = useState("");
+  const [creatingShelf, setCreatingShelf] = useState(false);
+  const [shelfError, setShelfError] = useState("");
+  const openShelves = () => {
+    setShowMenu(false);
+    setShelfError("");
+    setShowShelfSheet(true);
+  };
+
+  const [field, setField] = useState<"date" | "notes" | "read" | null>(null);
+  const [savingField, setSavingField] = useState(false);
+  const openNotes = (edit: boolean) => {
+    setEditNotes(album.notes);
+    setField(edit || !album.notes ? "notes" : "read");
+  };
+  const saveField = async () => {
+    if (savingField || !field || field === "read") return;
+    setSavingField(true);
+    try {
+      await onUpdateAlbum(album.id, field === "date"
+        ? { discoveredAt: discoveryDate(editDiscovered) }
+        : { notes: editNotes.trim() });
+      setField(null);
+    } finally {
+      setSavingField(false);
+    }
+  };
 
   const palette = paletteForSeed(album.artworkSeed);
   const containingShelves = shelves.filter((s) => s.albumIds.includes(album.id));
-  const sortedTracks = [...album.tracks].sort((a, b) => a.number - b.number);
-  const totalSeconds = sortedTracks.reduce((acc, t) => acc + t.durationSeconds, 0);
-  const favCount = sortedTracks.filter((t) => t.isFavorite).length;
+  // Spotify restarts track numbers on each disc. Preserve the imported sequence.
+  const tracks = album.tracks;
+  const totalSeconds = tracks.reduce((acc, t) => acc + t.durationSeconds, 0);
+  const favCount = tracks.filter((t) => t.isFavorite).length;
 
   const metaParts: string[] = [];
   if (album.releaseYear > 0) metaParts.push(String(album.releaseYear));
-  if (sortedTracks.length > 0) {
-    metaParts.push(`${sortedTracks.length} ${sortedTracks.length === 1 ? "track" : "tracks"}`);
+  if (tracks.length > 0) {
+    metaParts.push(`${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}`);
     if (totalSeconds > 0) metaParts.push(formatTotalMinutes(totalSeconds));
   }
 
@@ -117,7 +185,7 @@ export function AlbumDetailView({
     const secs = parts.length === 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])
       ? parts[0] * 60 + parts[1]
       : 0;
-    const nextNumber = (sortedTracks[sortedTracks.length - 1]?.number ?? 0) + 1;
+    const nextNumber = (tracks[tracks.length - 1]?.number ?? 0) + 1;
     const track: TrackItem = {
       id: `${Date.now()}-${nextNumber}`,
       number: nextNumber,
@@ -140,7 +208,7 @@ export function AlbumDetailView({
       rating: editRating,
       notes: editNotes.trim(),
       tags: editTags,
-      discoveredAt: new Date(`${editDiscovered}T12:00:00Z`).toISOString(),
+      discoveredAt: discoveryDate(editDiscovered),
     });
     setShowEditSheet(false);
   };
@@ -211,10 +279,7 @@ export function AlbumDetailView({
                 <button
                   type="button"
                   className="btn-plain"
-                  onClick={() => {
-                    setShowShelfSheet(true);
-                    setShowMenu(false);
-                  }}
+                  onClick={openShelves}
                   style={{ padding: "9px 10px", textAlign: "left", fontSize: "0.88rem" }}
                 >
                   Manage shelves
@@ -305,7 +370,9 @@ export function AlbumDetailView({
           <button
             type="button"
             className="btn-outline"
-            onClick={() => setShowShelfSheet(true)}
+            aria-haspopup="dialog"
+            aria-expanded={showShelfSheet}
+            onClick={openShelves}
           >
             {containingShelves.length === 0
               ? "Add to shelf"
@@ -323,16 +390,22 @@ export function AlbumDetailView({
           <button
             type="button"
             className="btn-plain"
-            onClick={openEditor}
-            style={{ display: "flex", alignItems: "center", gap: "12px", textAlign: "left" }}
+            onClick={() => {
+              setEditDiscovered(toDateInputValue(album.discoveredAt));
+              setField("date");
+            }}
+            style={{ textAlign: "right", color: "var(--accent)", fontSize: "0.9rem", minHeight: 44 }}
           >
-            <DiscoveredStamp date={album.discoveredAt} />
-            <div>
-              <div style={{ fontSize: "0.68rem", color: "var(--ink-tertiary)" }}>Added</div>
-              <div style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>
-                {formatShortDate(album.addedAt)}
-              </div>
-            </div>
+            {album.discoveredAt ? (
+              <>
+                <span className="small-caps-label" style={{ display: "block", marginBottom: 4 }}>Discovered</span>
+                <time dateTime={toDateInputValue(album.discoveredAt)} className="serif-headline">
+                  {new Date(album.discoveredAt).toLocaleDateString("en-US", {
+                    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+                  })}
+                </time>
+              </>
+            ) : "When did you discover this album?"}
           </button>
         </div>
 
@@ -344,7 +417,7 @@ export function AlbumDetailView({
               <button
                 type="button"
                 className="btn-plain"
-                onClick={openEditor}
+                onClick={() => openNotes(true)}
                 style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}
               >
                 {album.notes ? "Edit" : "Add note"}
@@ -353,9 +426,9 @@ export function AlbumDetailView({
           />
           <h2 className="serif-headline">Why I love it</h2>
           {album.notes ? (
-            <div
-              onClick={openEditor}
-              style={{ display: "flex", alignItems: "flex-start", gap: "8px", cursor: "pointer" }}
+            <button type="button" className="btn-plain"
+              onClick={() => openNotes(false)}
+              style={{ display: "flex", alignItems: "flex-start", gap: "8px", textAlign: "left", minWidth: 0 }}
             >
               <span
                 style={{
@@ -368,15 +441,15 @@ export function AlbumDetailView({
               >
                 ❝
               </span>
-              <p className="serif-note" style={{ margin: 0 }}>
+              <span className="serif-note" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", minWidth: 0 }}>
                 {album.notes}
-              </p>
-            </div>
+              </span>
+            </button>
           ) : (
             <button
               type="button"
               className="btn-plain serif-note"
-              onClick={openEditor}
+              onClick={() => openNotes(true)}
               style={{ textAlign: "left", color: "var(--ink-tertiary)" }}
             >
               Write a few words about what this record means to you…
@@ -387,7 +460,7 @@ export function AlbumDetailView({
         {/* Masking-tape tags */}
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
           {album.tags.map((tag) => (
-            <TapeTag key={tag} text={tag} />
+            <TapeTag key={tag} text={tag} onClick={() => onBrowseTag(tag)} />
           ))}
           {addingTag ? (
             <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
@@ -442,7 +515,7 @@ export function AlbumDetailView({
                 onClick={() => setAddingTrack((v) => !v)}
                 style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}
               >
-                {sortedTracks.length === 0 ? "+ Add" : `${favCount} favorite`}
+                {tracks.length === 0 ? "+ Add" : `${favCount} favorite`}
               </button>
             }
           />
@@ -469,19 +542,19 @@ export function AlbumDetailView({
             </div>
           )}
 
-          {sortedTracks.length === 0 ? (
+          {tracks.length === 0 ? (
             <div style={{ fontSize: "0.88rem", color: "var(--ink-tertiary)" }}>
               No tracks listed yet. Tap “+ Add” to list standout tracks.
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              {sortedTracks.map((track) => (
+              {tracks.map((track, index) => (
                 <div key={track.id} className="track-row">
                   <span
                     className="mono-label"
                     style={{ fontSize: "0.74rem", color: "var(--ink-tertiary)", width: "22px", flexShrink: 0 }}
                   >
-                    {String(track.number).padStart(2, "0")}
+                    {String(index + 1).padStart(2, "0")}
                   </span>
                   <button
                     type="button"
@@ -489,7 +562,7 @@ export function AlbumDetailView({
                     onClick={() => onPlay(track.title, album.artistName, track.spotifyURI)}
                     style={{
                       fontSize: "0.92rem",
-                      fontWeight: track.isFavorite ? 600 : 400,
+                      fontWeight: 400,
                       textAlign: "left",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -505,7 +578,7 @@ export function AlbumDetailView({
                       style={{
                         fontSize: "0.85rem",
                         fontVariantNumeric: "tabular-nums",
-                        fontWeight: track.isFavorite ? 600 : 400,
+                        fontWeight: 400,
                         color: track.isFavorite ? "var(--ink)" : "var(--ink-secondary)",
                         flexShrink: 0,
                       }}
@@ -516,6 +589,7 @@ export function AlbumDetailView({
                   <button
                     type="button"
                     className="btn-plain"
+                    aria-pressed={track.isFavorite}
                     aria-label={track.isFavorite ? `Unfavorite ${track.title}` : `Favorite ${track.title}`}
                     onClick={() => toggleFavoriteTrack(track)}
                     style={{ padding: "2px 0 2px 4px", display: "inline-flex", flexShrink: 0 }}
@@ -533,79 +607,127 @@ export function AlbumDetailView({
         </div>
       </div>
 
-      {/* Manage Shelves Sheet */}
-      {showShelfSheet && (
-        <div className="sheet-backdrop" onClick={() => setShowShelfSheet(false)}>
-          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+      {field && (
+        <AlbumSheet label={field === "date" ? "Discovery date" : "Why I love it"}
+          close={() => { if (!savingField) setField(null); }}>
+          <div className="sheet-panel">
             <div className="sheet-grab" />
-            <div style={{ padding: "8px 20px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 className="serif-title2">Shelves</h3>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 20px 12px", flexShrink: 0 }}>
+              <button type="button" className="btn-plain" disabled={savingField}
+                style={{ minHeight: 44 }} onClick={() => setField(null)}>
+                {field === "read" ? "Close" : "Cancel"}
+              </button>
+              <h3 className="serif-headline">{field === "date" ? "Discovery date" : "Why I love it"}</h3>
+              <button type="button" className="btn-plain" disabled={savingField}
+                style={{ color: "var(--accent)", fontWeight: 600, minHeight: 44 }}
+                onClick={() => field === "read" ? setField("notes") : saveField()}>
+                {field === "read" ? "Edit" : savingField ? "Saving…" : "Save"}
+              </button>
+            </div>
+            <div className="sheet-scroll">
+              <div className="small-caps-label" style={{ overflowWrap: "anywhere" }}>{album.title}</div>
+              {field === "date" ? (
+                <DiscoveryField value={editDiscovered} onChange={setEditDiscovered} />
+              ) : field === "read" ? (
+                <p className="serif-note" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{album.notes}</p>
+              ) : (
+                <textarea className="crate-textarea" aria-label="Why I love it" autoFocus
+                  placeholder="What does this record mean to you?"
+                  style={{ minHeight: "28dvh", fontSize: 16, overscrollBehavior: "contain" }}
+                  value={editNotes} onChange={e => setEditNotes(e.target.value)} />
+              )}
+            </div>
+          </div>
+        </AlbumSheet>
+      )}
+
+      {/* Manage Shelves Sheet */}
+      {showShelfSheet && createPortal(
+        <AlbumSheet label="Add to shelf" close={() => setShowShelfSheet(false)}>
+          <div className="sheet-panel" style={{ height: "min(68dvh, 540px)", maxHeight: "90dvh" }}>
+            <div className="sheet-grab" />
+            <div style={{ padding: "4px 20px 12px", display: "flex", gap: 12, justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+              <div style={{ minWidth: 0 }}>
+                <h3 className="serif-title2">Add to shelf</h3>
+                <div style={{ overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: "var(--ink-secondary)" }}>{album.title}</div>
+              </div>
               <button
                 type="button"
                 className="btn-plain"
-                style={{ color: "var(--accent)", fontWeight: 600 }}
+                style={{ color: "var(--accent)", fontWeight: 600, minHeight: 44 }}
                 onClick={() => setShowShelfSheet(false)}
               >
                 Done
               </button>
             </div>
-            <div className="sheet-scroll">
-              {shelves.map((shelf) => {
-                const included = shelf.albumIds.includes(album.id);
-                return (
-                  <button
-                    key={shelf.id}
-                    type="button"
-                    className="btn-plain"
-                    onClick={() => onToggleShelf(shelf, album.id)}
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "12px 0",
-                      borderBottom: "1px solid var(--rule)",
-                    }}
-                  >
-                    <span className="serif-tile">{shelf.name}</span>
-                    <span style={{ color: included ? "var(--accent)" : "var(--ink-tertiary)", fontWeight: 600 }}>
-                      {included ? "✓ On shelf" : "+ Add"}
-                    </span>
-                  </button>
-                );
-              })}
-
-              <div style={{ display: "flex", gap: "8px", marginTop: "14px" }}>
+            <div className="sheet-scroll" style={{ flex: "1 1 0", minHeight: 0, overflowY: "auto" }}>
+              {!shelves.length && <p>Create your first shelf below to add this album.</p>}
+              <div>
+                {shelves.map((shelf) => {
+                  const included = shelf.albumIds.includes(album.id);
+                  return (
+                    <button
+                      key={shelf.id}
+                      type="button"
+                      className="btn-plain"
+                      aria-pressed={included}
+                      onClick={() => onToggleShelf(shelf, album.id)}
+                      style={{
+                        width: "100%",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "12px 0",
+                        borderBottom: "1px solid var(--rule)",
+                      }}
+                    >
+                      <span className="serif-tile">{shelf.name}</span>
+                      <span style={{ flexShrink: 0, color: included ? "var(--accent)" : "var(--ink-tertiary)", fontWeight: 600 }}>
+                        {included ? "✓ On shelf" : "+ Add"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {shelfError && <div role="alert" style={{ paddingInline: 20 }}>{shelfError}</div>}
+            <form style={{ display: "flex", gap: 8, padding: "12px 20px 18px", flexShrink: 0, borderTop: "1px solid var(--rule)" }}
+              onSubmit={async e => {
+                e.preventDefault();
+                const name = quickShelfName.trim();
+                if (!name || creatingShelf) return;
+                setShelfError("");
+                setCreatingShelf(true);
+                try {
+                  const created = await onCreateShelf(name);
+                  if (!created) throw new Error();
+                  setQuickShelfName("");
+                  await onToggleShelf(created, album.id);
+                } catch {
+                  setShelfError("Couldn’t finish adding the album. Please try again.");
+                } finally {
+                  setCreatingShelf(false);
+                }
+              }}>
                 <input
                   className="crate-input"
+                  aria-label="New shelf name" disabled={creatingShelf} style={{ minWidth: 0, flex: 1, fontSize: 16 }}
                   placeholder="Create a new shelf…"
                   value={quickShelfName}
                   onChange={(e) => setQuickShelfName(e.target.value)}
                 />
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={async () => {
-                    const clean = quickShelfName.trim();
-                    if (!clean) return;
-                    const created = await onCreateShelf(clean);
-                    if (created) {
-                      await onToggleShelf(created, album.id);
-                    }
-                    setQuickShelfName("");
-                  }}
-                >
-                  Create
+                <button type="submit" className="btn-primary" disabled={creatingShelf || !quickShelfName.trim()}>
+                  {creatingShelf ? "Adding…" : "Create & add"}
                 </button>
-              </div>
-            </div>
+            </form>
           </div>
-        </div>
+        </AlbumSheet>,
+        document.body
       )}
 
       {/* Edit Album Sheet */}
       {showEditSheet && (
-        <div className="sheet-backdrop" onClick={() => setShowEditSheet(false)}>
+        <AlbumSheet label="Edit Album" close={() => setShowEditSheet(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" />
             <div style={{ padding: "8px 20px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -617,7 +739,7 @@ export function AlbumDetailView({
                 Save
               </button>
             </div>
-            <div className="sheet-scroll" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <div className="sheet-scroll">
               <input className="crate-input" placeholder="Title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
               <input className="crate-input" placeholder="Artist" value={editArtist} onChange={(e) => setEditArtist(e.target.value)} />
               <input className="crate-input" placeholder="Release year" inputMode="numeric" value={editYear} onChange={(e) => setEditYear(e.target.value)} />
@@ -672,19 +794,10 @@ export function AlbumDetailView({
                 </div>
               </div>
 
-              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span className="small-caps-label">Discovered</span>
-                <input
-                  type="date"
-                  className="crate-input"
-                  style={{ width: "auto" }}
-                  value={editDiscovered}
-                  onChange={(e) => setEditDiscovered(e.target.value)}
-                />
-              </label>
+              <DiscoveryField value={editDiscovered} onChange={setEditDiscovered} />
             </div>
           </div>
-        </div>
+        </AlbumSheet>
       )}
     </div>
   );

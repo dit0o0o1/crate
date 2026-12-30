@@ -18,7 +18,9 @@ export async function PATCH(
   if (typeof body.isFavorite === "boolean") update.isFavorite = body.isFavorite;
   if (typeof body.notes === "string") update.notes = body.notes.trim();
   if (Array.isArray(body.tags)) update.tags = normalizeTags(body.tags);
-  if (typeof body.discoveredAt === "string") update.discoveredAt = body.discoveredAt;
+  if (body.discoveredAt === null || typeof body.discoveredAt === "string") {
+    update.discoveredAt = body.discoveredAt || null;
+  }
 
   const db = await getDb();
   const updated = await db

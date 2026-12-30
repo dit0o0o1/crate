@@ -5,6 +5,7 @@ const SPOTIFY_ACCOUNTS = "https://accounts.spotify.com";
 const SPOTIFY_API = "https://api.spotify.com/v1";
 
 export const SPOTIFY_SCOPES = [
+  "user-library-read", "user-follow-read", "playlist-read-private", "playlist-read-collaborative",
   "user-read-currently-playing",
   "user-read-recently-played",
   "user-read-playback-state",
@@ -180,7 +181,7 @@ interface SpotifyAlbumTrackDTO {
   duration_ms: number;
 }
 interface SpotifyFullAlbumDTO extends SpotifySimpleAlbumDTO {
-  tracks?: { items: SpotifyAlbumTrackDTO[] };
+  tracks?: { items: SpotifyAlbumTrackDTO[]; next?: string | null };
 }
 interface SpotifyTrackDTO {
   id: string;
@@ -207,6 +208,7 @@ function mapSimpleAlbum(dto: SpotifySimpleAlbumDTO): SpotifyCatalogItem {
     artistID: dto.artists?.[0]?.id ?? null,
     albumTitle: dto.name,
     albumID: dto.id,
+    releaseDate: dto.release_date,
     releaseYear: parseYear(dto.release_date),
     durationSeconds: 0,
     artworkURL: dto.images?.[0]?.url ?? null,
@@ -333,6 +335,16 @@ export async function searchSpotify(query: string, accessToken: string): Promise
 export async function fetchSpotifyAlbum(id: string, accessToken: string): Promise<SpotifyCatalogItem> {
   const dto = await spotifyGet<SpotifyFullAlbumDTO>(`/albums/${encodeURIComponent(id)}`, accessToken);
   if (!dto) throw new Error("Album not found on Spotify");
+  const tracks = dto.tracks;
+  while (tracks?.next) {
+    const page = await spotifyGet<NonNullable<SpotifyFullAlbumDTO["tracks"]>>(
+      `/albums/${encodeURIComponent(id)}/tracks?limit=50&offset=${tracks.items.length}`,
+      accessToken
+    );
+    if (!page?.items.length) throw new Error("Could not load all album tracks");
+    tracks.items.push(...page.items);
+    tracks.next = page.next;
+  }
   return mapFullAlbum(dto);
 }
 
@@ -446,4 +458,69 @@ export function spotifyWebUrlForUri(uri?: string | null): string | null {
   if (!parsed) return null;
   const segment = parsed.kind === "song" ? "track" : parsed.kind;
   return `https://open.spotify.com/${segment}/${parsed.id}`;
+}
+
+interface LibraryRow {
+  id?: string;
+  name?: string;
+  owner?: { display_name?: string };
+  images?: { url: string }[];
+  album?: SpotifySimpleAlbumDTO;
+  track?: SpotifyTrackDTO;
+  item?: SpotifyTrackDTO;
+}
+
+export async function spotifyLibrary(token: string, kind: string, cursor: string, playlist: string, artistId = "", group = "album") {
+  const offset = Number(cursor);
+  const artist = kind === "artists";
+  if (artist ? !/^[a-zA-Z0-9]{0,64}$/.test(cursor) : !Number.isSafeInteger(offset) || offset < 0)
+    return Response.json({}, { status: 400 });
+  const discography = kind === "releases";
+  if (discography && (!/^[a-zA-Z0-9]{22}$/.test(artistId) ||
+      !["album", "single", "compilation", "appears_on"].includes(group))) {
+    return Response.json({}, { status: 400 });
+  }
+  const path = discography ? "/artists/" + artistId + "/albums"
+    : kind === "albums" ? "/me/albums"
+    : kind === "songs" ? "/me/tracks"
+    : artist ? "/me/following"
+    : kind === "playlists" ? "/me/playlists"
+    : kind === "items" && /^[a-zA-Z0-9]{22}$/.test(playlist) ? "/playlists/" + playlist + "/items" : "";
+  if (!path) return Response.json({}, { status: 400 });
+  const query = new URLSearchParams({ limit: discography ? "10" : artist ? "50" : "30" });
+  if (discography) query.set("include_groups", group);
+  if (artist) {
+    query.set("type", "artist");
+    if (cursor) query.set("after", cursor);
+  } else query.set("offset", String(offset));
+  const res = await fetch(SPOTIFY_API + path + "?" + query, {
+    headers: { Authorization: "Bearer " + token }, cache: "no-store",
+  });
+  if (!res.ok) return Response.json({}, { status: res.status });
+  const body = await res.json();
+  const page = artist ? body.artists : body;
+  const items: SpotifyCatalogItem[] = [];
+  const playlists: { id: string; title: string; owner: string; artworkURL?: string }[] = [];
+  for (const row of page.items ?? []) {
+    if (!row) continue;
+    if (artist) {
+      if (row.id) items.push(mapArtist(row));
+      continue;
+    }
+    if (discography) {
+      if (row.id) items.push(mapSimpleAlbum(row));
+      continue;
+    }
+    const entry: LibraryRow = row;
+    if (kind === "playlists") {
+      if (entry.id) playlists.push({ id: entry.id, title: entry.name || "Untitled", artworkURL: entry.images?.[0]?.url, owner: entry.owner?.display_name || "" });
+    } else if (kind === "albums") {
+      if (entry.album?.id) items.push(mapSimpleAlbum(entry.album));
+    } else {
+      const track = row.item ?? row.track;
+      if (track?.id && !track.is_local && (!track.type || track.type === "track")) items.push(mapTrack(track));
+    }
+  }
+  const next = page.next ? (artist ? page.cursors?.after : String(offset + (page.limit || (discography ? 10 : 30)))) : null;
+  return Response.json({ items, playlists, next: next || null }, { headers: { "Cache-Control": "private, no-store" } });
 }

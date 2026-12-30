@@ -351,7 +351,24 @@ export function TapeTag({
   );
 }
 
-export function DiscoveredStamp({ date }: { date: string }) {
+export function DiscoveryField({ value, onChange }: {
+  value: string;
+  onChange: (date: string) => void;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "space-between" }}>
+        <span style={{ fontSize: "0.85rem" }}>Discovered (optional)</span>
+        <input type="date" className="crate-input" style={{ width: "auto", minWidth: 0 }}
+          value={value} onChange={(event) => onChange(event.target.value)} />
+      </label>
+      {value && <button type="button" className="btn-plain" onClick={() => onChange("")}>Clear</button>}
+    </div>
+  );
+}
+
+export function DiscoveredStamp({ date }: { date: string | null }) {
+  if (!date) return null;
   return (
     <div className="discovered-stamp" aria-label={`Discovered ${date}`}>
       <span style={{ fontSize: "5.8px", fontWeight: 700, letterSpacing: "0.06em" }}>
