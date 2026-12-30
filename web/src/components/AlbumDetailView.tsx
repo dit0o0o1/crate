@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronLeft,
   ChevronRight,
@@ -34,6 +35,7 @@ function AlbumSheet({ label, close, children }: {
   children: React.ReactNode;
 }) {
   const dialog = React.useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = React.useRef(false);
   React.useLayoutEffect(() => {
     const panel = dialog.current!;
     const top = window.scrollY;
@@ -55,7 +57,11 @@ function AlbumSheet({ label, close, children }: {
   return (
     <dialog ref={dialog} aria-label={label} className="sheet-backdrop add-dialog"
       onCancel={e => { e.preventDefault(); close(); }}
-      onClick={e => { if (e.target === e.currentTarget) close(); }}>
+      onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
+      onClick={e => {
+        if (pressedBackdrop.current && e.target === e.currentTarget) close();
+        pressedBackdrop.current = false;
+      }}>
       {children}
     </dialog>
   );
@@ -103,6 +109,13 @@ export function AlbumDetailView({
   const [editDiscovered, setEditDiscovered] = useState(toDateInputValue(album.discoveredAt));
   const [editNewTag, setEditNewTag] = useState("");
   const [quickShelfName, setQuickShelfName] = useState("");
+  const [creatingShelf, setCreatingShelf] = useState(false);
+  const [shelfError, setShelfError] = useState("");
+  const openShelves = () => {
+    setShowMenu(false);
+    setShelfError("");
+    setShowShelfSheet(true);
+  };
 
   const [field, setField] = useState<"date" | "notes" | "read" | null>(null);
   const [savingField, setSavingField] = useState(false);
@@ -266,10 +279,7 @@ export function AlbumDetailView({
                 <button
                   type="button"
                   className="btn-plain"
-                  onClick={() => {
-                    setShowShelfSheet(true);
-                    setShowMenu(false);
-                  }}
+                  onClick={openShelves}
                   style={{ padding: "9px 10px", textAlign: "left", fontSize: "0.88rem" }}
                 >
                   Manage shelves
@@ -360,7 +370,9 @@ export function AlbumDetailView({
           <button
             type="button"
             className="btn-outline"
-            onClick={() => setShowShelfSheet(true)}
+            aria-haspopup="dialog"
+            aria-expanded={showShelfSheet}
+            onClick={openShelves}
           >
             {containingShelves.length === 0
               ? "Add to shelf"
@@ -630,73 +642,87 @@ export function AlbumDetailView({
       )}
 
       {/* Manage Shelves Sheet */}
-      {showShelfSheet && (
-        <AlbumSheet label="Shelves" close={() => setShowShelfSheet(false)}>
-          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+      {showShelfSheet && createPortal(
+        <AlbumSheet label="Add to shelf" close={() => setShowShelfSheet(false)}>
+          <div className="sheet-panel" style={{ height: "min(68dvh, 540px)", maxHeight: "90dvh" }}>
             <div className="sheet-grab" />
-            <div style={{ padding: "8px 20px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 className="serif-title2">Shelves</h3>
+            <div style={{ padding: "4px 20px 12px", display: "flex", gap: 12, justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+              <div style={{ minWidth: 0 }}>
+                <h3 className="serif-title2">Add to shelf</h3>
+                <div style={{ overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: "var(--ink-secondary)" }}>{album.title}</div>
+              </div>
               <button
                 type="button"
                 className="btn-plain"
-                style={{ color: "var(--accent)", fontWeight: 600 }}
+                style={{ color: "var(--accent)", fontWeight: 600, minHeight: 44 }}
                 onClick={() => setShowShelfSheet(false)}
               >
                 Done
               </button>
             </div>
-            <div className="sheet-scroll">
-              {shelves.map((shelf) => {
-                const included = shelf.albumIds.includes(album.id);
-                return (
-                  <button
-                    key={shelf.id}
-                    type="button"
-                    className="btn-plain"
-                    onClick={() => onToggleShelf(shelf, album.id)}
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "12px 0",
-                      borderBottom: "1px solid var(--rule)",
-                    }}
-                  >
-                    <span className="serif-tile">{shelf.name}</span>
-                    <span style={{ color: included ? "var(--accent)" : "var(--ink-tertiary)", fontWeight: 600 }}>
-                      {included ? "✓ On shelf" : "+ Add"}
-                    </span>
-                  </button>
-                );
-              })}
-
-              <div style={{ display: "flex", gap: "8px", marginTop: "14px" }}>
+            <div className="sheet-scroll" style={{ flex: "1 1 0", minHeight: 0, overflowY: "auto" }}>
+              {!shelves.length && <p>Create your first shelf below to add this album.</p>}
+              <div>
+                {shelves.map((shelf) => {
+                  const included = shelf.albumIds.includes(album.id);
+                  return (
+                    <button
+                      key={shelf.id}
+                      type="button"
+                      className="btn-plain"
+                      aria-pressed={included}
+                      onClick={() => onToggleShelf(shelf, album.id)}
+                      style={{
+                        width: "100%",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "12px 0",
+                        borderBottom: "1px solid var(--rule)",
+                      }}
+                    >
+                      <span className="serif-tile">{shelf.name}</span>
+                      <span style={{ flexShrink: 0, color: included ? "var(--accent)" : "var(--ink-tertiary)", fontWeight: 600 }}>
+                        {included ? "✓ On shelf" : "+ Add"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {shelfError && <div role="alert" style={{ paddingInline: 20 }}>{shelfError}</div>}
+            <form style={{ display: "flex", gap: 8, padding: "12px 20px 18px", flexShrink: 0, borderTop: "1px solid var(--rule)" }}
+              onSubmit={async e => {
+                e.preventDefault();
+                const name = quickShelfName.trim();
+                if (!name || creatingShelf) return;
+                setShelfError("");
+                setCreatingShelf(true);
+                try {
+                  const created = await onCreateShelf(name);
+                  if (!created) throw new Error();
+                  setQuickShelfName("");
+                  await onToggleShelf(created, album.id);
+                } catch {
+                  setShelfError("Couldn’t finish adding the album. Please try again.");
+                } finally {
+                  setCreatingShelf(false);
+                }
+              }}>
                 <input
                   className="crate-input"
+                  aria-label="New shelf name" disabled={creatingShelf} style={{ minWidth: 0, flex: 1, fontSize: 16 }}
                   placeholder="Create a new shelf…"
                   value={quickShelfName}
                   onChange={(e) => setQuickShelfName(e.target.value)}
                 />
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={async () => {
-                    const clean = quickShelfName.trim();
-                    if (!clean) return;
-                    const created = await onCreateShelf(clean);
-                    if (created) {
-                      await onToggleShelf(created, album.id);
-                    }
-                    setQuickShelfName("");
-                  }}
-                >
-                  Create
+                <button type="submit" className="btn-primary" disabled={creatingShelf || !quickShelfName.trim()}>
+                  {creatingShelf ? "Adding…" : "Create & add"}
                 </button>
-              </div>
-            </div>
+            </form>
           </div>
-        </AlbumSheet>
+        </AlbumSheet>,
+        document.body
       )}
 
       {/* Edit Album Sheet */}
