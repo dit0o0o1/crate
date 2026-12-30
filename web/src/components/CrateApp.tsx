@@ -2130,7 +2130,7 @@ export function CrateApp() {
     if (subView.type === "allArtists") {
       return (
         <div className="screen-pad" style={{ display: "grid", gap: 12 }}>
-          <button className="btn-plain" style={{ justifySelf: "start" }} onClick={() => setSubView({ type: "root" })}>
+          <button data-crate-back="" className="btn-plain" style={{ justifySelf: "start" }} onClick={() => setSubView({ type: "root" })}>
             <ChevronLeft size={15} /> Library
           </button>
           <h2 className="serif-title2">All artists ({artistNames.length})</h2>
@@ -2157,7 +2157,7 @@ export function CrateApp() {
 
   return (
     <div className="crate-shell" inert={loadingAuth} aria-busy={loadingAuth}>
-      <main className="crate-container">{mainBody}</main>
+      <SwipeMain>{mainBody}</SwipeMain>
 
       {/* Bottom Tab Bar */}
       <nav className="tab-bar" aria-label="Main navigation">
@@ -2607,7 +2607,7 @@ function SpotifyBrowser(props: BrowseProps) {
 }
 
 function SpotifyBack({ label, back }: { label: string; back: () => void }) {
-  return <button type="button" className="btn-plain sp-back" onClick={back} aria-label={"Back to " + label}>
+  return <button type="button" data-crate-back="" className="btn-plain sp-back" onClick={back} aria-label={"Back to " + label}>
     <ChevronLeft size={19} /><span>{label}</span>
   </button>;
 }
@@ -2825,4 +2825,83 @@ function SpotifyRecord({ parentName, item, action, back, failed, play }: {
           albumTitle: full.title, spotifyURI: "spotify:track:" + track.id, durationSeconds: track.durationSeconds, tracks: [] })}
       </div>)}
   </section>;
+}
+
+// Route a deliberate edge swipe through the visible screen's existing Back action.
+function installEdgeBack(main: HTMLElement) {
+  let start: { x: number; y: number; at: number; button: HTMLButtonElement } | null = null;
+  let dragging = false;
+  const standalone = window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const blocked = () => main.closest("[inert]") || document.querySelector("dialog[open], .sheet-backdrop");
+  const visibleBack = () => Array.from(main.querySelectorAll<HTMLButtonElement>(
+    'button[data-crate-back], button[aria-label="Back"]'
+  )).find(button => !button.disabled && button.getClientRects().length > 0);
+
+  function reset() {
+    if (dragging) {
+      main.style.removeProperty("translate");
+      main.style.removeProperty("opacity");
+    }
+    start = null;
+    dragging = false;
+  }
+  function begin(event: TouchEvent) {
+    reset();
+    if (event.touches.length !== 1 || event.defaultPrevented) return;
+    const point = event.touches[0];
+    // Leave Safari's outermost strip to its browser history gesture.
+    if (point.clientX > (standalone ? 32 : 48) || (!standalone && point.clientX < 18)) return;
+    if (blocked() || (window.visualViewport?.scale ?? 1) > 1) return;
+    if (!(event.target instanceof Element) ||
+        event.target.closest("input,textarea,select,[contenteditable],.shelf-scroll,[role=slider]")) return;
+    const button = visibleBack();
+    if (button) start = { x: point.clientX, y: point.clientY, at: event.timeStamp, button };
+  }
+  function move(event: TouchEvent) {
+    if (!start) return;
+    if (event.touches.length !== 1 || !event.cancelable) return reset();
+    const dx = event.touches[0].clientX - start.x;
+    const dy = Math.abs(event.touches[0].clientY - start.y);
+    if (!dragging && Math.max(Math.abs(dx), dy) < 8) return;
+    if (dx <= 0 || dx < dy * 1.4) return reset();
+    event.preventDefault();
+    dragging = true;
+    if (!reduced.matches) {
+      main.style.translate = Math.min(dx * 0.48, 110) + "px 0";
+      main.style.opacity = String(1 - Math.min(dx / 1200, 0.14));
+    }
+  }
+  function finish(event: TouchEvent) {
+    const from = start;
+    const active = dragging;
+    reset();
+    if (!from || !active || event.touches.length || !event.changedTouches.length) return;
+    if (event.cancelable) event.preventDefault();
+    const dx = event.changedTouches[0].clientX - from.x;
+    const dy = Math.abs(event.changedTouches[0].clientY - from.y);
+    const speed = dx / Math.max(1, event.timeStamp - from.at);
+    if (dx < dy * 1.4 || (dx < Math.min(100, window.innerWidth * 0.23) && !(dx >= 48 && speed >= 0.5))) return;
+    if (!blocked() && from.button === visibleBack()) from.button.click();
+  }
+  main.addEventListener("touchstart", begin, { passive: true });
+  main.addEventListener("touchmove", move, { passive: false });
+  main.addEventListener("touchend", finish, { passive: false });
+  main.addEventListener("touchcancel", reset);
+  return () => {
+    reset();
+    main.removeEventListener("touchstart", begin);
+    main.removeEventListener("touchmove", move);
+    main.removeEventListener("touchend", finish);
+    main.removeEventListener("touchcancel", reset);
+  };
+}
+
+function SwipeMain({ children }: { children: React.ReactNode }) {
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (main.current) return installEdgeBack(main.current);
+  }, []);
+  return <main ref={main} className="crate-container">{children}</main>;
 }
