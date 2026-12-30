@@ -94,6 +94,7 @@ export interface SpotifyTrackStub {
 }
 
 export interface SpotifyCatalogItem {
+  releaseDate?: string;
   id: string;
   kind: CrateItemKind;
   title: string;

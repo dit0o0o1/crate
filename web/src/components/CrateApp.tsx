@@ -2676,7 +2676,7 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
   const load = (cursor: string) => { fail(0); setLoading(true); navigate({ cursor, skip: false }); };
   const restricted = playlist && (error === 403 || error === 404);
   const reconnect = !restricted && (error === 401 || error === 403);
-  const [sort, setSort] = useState("default");
+  const [sort, setSort] = useState(kind === "releases" ? "date" : "default");
   const [reversed, setReversed] = useState(false);
   const [grid, setGrid] = useState(false);
   const [filter, setFilter] = useState("");
@@ -2743,12 +2743,13 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
         <option value="default">{dated || kind === "artists" ? "Recently added" : "Spotify order"}</option>
         <option value="title">{kind === "artists" ? "Alphabetical" : "Title"}</option>
         {kind !== "artists" && <option value="artist">{kind === "playlists" ? "Creator" : "Artist"}</option>}
-        {(dated || kind === "items" || kind === "releases") && <option value="year">Release year</option>}
+        {kind === "releases" && <option value="date">Release date</option>}
+        {(dated || kind === "items") && <option value="year">Release year</option>}
       </select>
       <button type="button" className="btn-plain" style={{ marginRight: "auto", color: "var(--accent)", flexShrink: 0 }}
         aria-label="Reverse sort order" aria-pressed={reversed} title="Reverse sort order"
         onClick={() => setReversed(value => !value)}>
-        {(sort === "default" || sort === "year") !== reversed ? <ArrowDown size={19}/> : <ArrowUp size={19}/>}
+        {(sort === "default" || sort === "year" || sort === "date") !== reversed ? <ArrowDown size={19}/> : <ArrowUp size={19}/>}
       </button>
       <button className="btn-plain" aria-label="List view" aria-pressed={!grid} onClick={() => setGrid(false)}><List size={20}/></button>
       <button className="btn-plain" aria-label="Grid view" aria-pressed={grid} onClick={() => setGrid(true)}><LayoutGrid size={18}/></button>
@@ -2798,10 +2799,15 @@ function SpotifyRows({ header, parentName, play, cache, library, add, busy, kind
 
 function browseMusic(rows: (SpotifyCatalogItem | SpotifyShelf)[], query: string, sort: string, reversed: boolean) {
   const artist = (x: SpotifyCatalogItem | SpotifyShelf) => "kind" in x ? x.artistName : x.owner;
+  const date = (x: SpotifyCatalogItem | SpotifyShelf) => "kind" in x ? x.releaseDate || String(x.releaseYear || "") : "";
   const year = (x: SpotifyCatalogItem | SpotifyShelf) => "kind" in x ? x.releaseYear : 0;
   const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   const matches = rows.filter(x => [x.title, artist(x), "kind" in x ? x.albumTitle : ""].join(" ").toLowerCase().includes(query));
   if (sort !== "default") matches.sort((a,b) => {
+    if (sort === "date") {
+      const left = date(a), right = date(b);
+      if (left !== right) return left > right ? -1 : 1;
+    }
     const primary = sort === "artist" ? collator.compare(artist(a), artist(b)) : sort === "year" ? year(b) - year(a) : 0;
     return primary || collator.compare(a.title, b.title);
   });

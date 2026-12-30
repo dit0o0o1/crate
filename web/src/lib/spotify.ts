@@ -208,6 +208,7 @@ function mapSimpleAlbum(dto: SpotifySimpleAlbumDTO): SpotifyCatalogItem {
     artistID: dto.artists?.[0]?.id ?? null,
     albumTitle: dto.name,
     albumID: dto.id,
+    releaseDate: dto.release_date,
     releaseYear: parseYear(dto.release_date),
     durationSeconds: 0,
     artworkURL: dto.images?.[0]?.url ?? null,
