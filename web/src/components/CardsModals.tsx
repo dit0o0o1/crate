@@ -16,6 +16,7 @@ import {
 
 export function ArtistCardModal({
   artistName,
+  moveButton,
   artistEntry,
   albums,
   songs,
@@ -28,6 +29,7 @@ export function ArtistCardModal({
   onOpenInSpotify,
 }: {
   artistName: string;
+  moveButton: React.ReactNode;
   artistEntry?: ArtistItem;
   albums: AlbumItem[];
   songs: SongItem[];
@@ -81,7 +83,7 @@ export function ArtistCardModal({
           <h2 className="serif-title" style={{ textAlign: "center" }}>
             {artistName}
           </h2>
-
+          {!editing && moveButton}
           {artistEntry ? (
             <>
               <InteractiveStars
@@ -263,6 +265,7 @@ export function ArtistCardModal({
 
 export function SongCardModal({
   song,
+  moveButton,
   onClose,
   onBrowseTag,
   onUpdateSong,
@@ -270,6 +273,7 @@ export function SongCardModal({
   onPlay,
 }: {
   song: SongItem;
+  moveButton: React.ReactNode;
   onClose: () => void;
   onBrowseTag: (tag: string) => void;
   onUpdateSong: (id: string, patch: Partial<SongItem>) => Promise<void>;
@@ -314,7 +318,7 @@ export function SongCardModal({
               {subParts.join(" · ")}
             </div>
           </div>
-
+          {!editing && moveButton}
           <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
             <InteractiveStars
               rating={song.rating}

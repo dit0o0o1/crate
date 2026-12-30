@@ -11,6 +11,7 @@ export interface TrackItem {
 }
 
 export interface AlbumItem {
+  onDeck?: boolean;
   id: string;
   userId: string;
   catalogNumber: number;
@@ -31,6 +32,7 @@ export interface AlbumItem {
 }
 
 export interface ArtistItem {
+  onDeck?: boolean;
   id: string;
   userId: string;
   name: string;
@@ -47,6 +49,7 @@ export interface ArtistItem {
 }
 
 export interface SongItem {
+  onDeck?: boolean;
   id: string;
   userId: string;
   title: string;

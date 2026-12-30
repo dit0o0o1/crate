@@ -21,6 +21,7 @@ export async function POST(request: NextRequest) {
     rating?: number;
     notes?: string;
     tags?: string[];
+    onDeck?: boolean;
     discoveredAt?: string | null;
   };
 
@@ -47,6 +48,7 @@ export async function POST(request: NextRequest) {
     isFavorite: true,
     notes: (body.notes || "").trim(),
     tags: normalizeTags(body.tags || []),
+    onDeck: body.onDeck === true,
     discoveredAt: body.discoveredAt || null,
     addedAt: now,
     updatedAt: now,

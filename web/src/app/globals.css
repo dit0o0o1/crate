@@ -499,7 +499,7 @@ body {
   max-width: 520px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .tab-btn {
@@ -508,11 +508,12 @@ body {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 9px 4px 8px;
+  padding: 9px 0 8px;
+  white-space: nowrap;
   border: none;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 0.68rem;
+  font-size: clamp(10px, 2.85vw, 11px);
   font-weight: 500;
   cursor: pointer;
 }
@@ -681,6 +682,9 @@ dialog.add-dialog {
 #add-details:not([hidden]) { display:flex; flex-direction:column; gap:18px; }
 .add-footer { border-top:1px solid var(--rule); padding-block:12px; }
 .add-footer p { color:var(--accent); margin:0 0 8px; }
+.library-choices { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.library-choices button { min-height:46px; padding:10px 4px; font-size:clamp(13px, 3.6vw, 15px); border-radius:12px; }
+.library-choices button:disabled { opacity:0.55; }
 
 .sp-screen { padding: 8px 18px 14px; overflow-wrap: anywhere; }
 .sp-screen .serif-display { margin: 8px 0 18px; font-size: clamp(27px, 7.8vw, 34px); }

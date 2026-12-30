@@ -69,6 +69,7 @@ function AlbumSheet({ label, close, children }: {
 
 export function AlbumDetailView({
   album,
+  moveButton,
   shelves,
   onBack,
   onOpenArtist,
@@ -80,6 +81,7 @@ export function AlbumDetailView({
   onCreateShelf,
 }: {
   album: AlbumItem;
+  moveButton: React.ReactNode;
   shelves: ShelfItem[];
   onBack: () => void;
   onOpenArtist: (artistName: string) => void;
@@ -378,6 +380,7 @@ export function AlbumDetailView({
               ? "Add to shelf"
               : `Shelves (${containingShelves.length})`}
           </button>
+          {moveButton}
         </div>
 
         {/* Sticky rating note + Discovered stamp */}

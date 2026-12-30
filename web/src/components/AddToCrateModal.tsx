@@ -47,6 +47,7 @@ export function AddToCrateModal({
     notes: string;
     tags: string[];
     discoveredAt: string | null;
+    onDeck: boolean;
     shelfIds: string[];
     tracks: AddItemDraft["tracks"];
   }) => Promise<void>;
@@ -60,6 +61,7 @@ export function AddToCrateModal({
     notes: string;
     tags: string[];
     discoveredAt: string | null;
+    onDeck: boolean;
   }) => Promise<void>;
   onSaveSong: (payload: {
     title: string;
@@ -75,6 +77,7 @@ export function AddToCrateModal({
     notes: string;
     tags: string[];
     discoveredAt: string | null;
+    onDeck: boolean;
   }) => Promise<void>;
 }) {
   const [kind, setKind] = useState<CrateItemKind>(draft.initialKind);
@@ -144,7 +147,7 @@ export function AddToCrateModal({
   const isAlreadySaved = useMemo(() => {
     if (kind === "album") {
       const sid = draft.spotifyAlbumID || draft.spotifyID;
-      return existingAlbums.some(
+      return existingAlbums.find(
         (a) =>
           (sid && a.spotifyID && sid === a.spotifyID) ||
           (a.title.toLowerCase() === primaryTitle.trim().toLowerCase() &&
@@ -152,13 +155,13 @@ export function AddToCrateModal({
       );
     }
     if (kind === "artist") {
-      return existingArtists.some(
+      return existingArtists.find(
         (a) =>
           (draft.spotifyArtistID && a.spotifyID && draft.spotifyArtistID === a.spotifyID) ||
           a.name.toLowerCase() === artistName.trim().toLowerCase()
       );
     }
-    return existingSongs.some(
+    return existingSongs.find(
       (s) =>
         (draft.spotifyID && s.spotifyID && draft.spotifyID === s.spotifyID) ||
         (s.title.toLowerCase() === primaryTitle.trim().toLowerCase() &&
@@ -186,7 +189,7 @@ export function AddToCrateModal({
     setAddingShelf(false);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (onDeck: boolean) => {
     if (!canSave || saving) return;
     setSaveError(false);
     setSaving(true);
@@ -211,6 +214,7 @@ export function AddToCrateModal({
           notes,
           tags: selectedTags,
           discoveredAt: isoDiscovered,
+          onDeck,
           shelfIds: selectedShelfIds,
           tracks: draft.tracks,
         });
@@ -225,6 +229,7 @@ export function AddToCrateModal({
           notes,
           tags: selectedTags,
           discoveredAt: isoDiscovered,
+          onDeck,
         });
       } else {
         await onSaveSong({
@@ -241,6 +246,7 @@ export function AddToCrateModal({
           notes,
           tags: selectedTags,
           discoveredAt: isoDiscovered,
+          onDeck,
         });
       }
       onClose();
@@ -345,7 +351,7 @@ export function AddToCrateModal({
               )}
               <h2 id="add-heading">{primaryTitle}</h2>
               {kind !== "artist" && <span>{artistName}</span>}
-              <p>Does this belong in your Crate?</p>
+              <p>Where would you like to keep this?</p>
             </div>
           )}
           {isAlreadySaved && (
@@ -358,7 +364,7 @@ export function AddToCrateModal({
                 color: "var(--ink-secondary)",
               }}
             >
-              Already in your Crate — saving will add another copy.
+              Already saved in {isAlreadySaved.onDeck ? "On Deck" : "Core"}. Adding again creates another copy.
             </div>
           )}
           <button ref={toggle} type="button" className="btn-plain add-toggle" aria-expanded={expanded}
@@ -527,15 +533,15 @@ export function AddToCrateModal({
         </div>
         <div className="add-footer">
           {saveError && <p role="alert">Couldn’t save. Please try again.</p>}
-          <button
-            type="button"
-            className="btn-primary"
-            style={{ width: "100%", borderRadius: "12px", padding: "13px" }}
-            disabled={!canSave || saving}
-            onClick={handleSave}
-          >
-            {saving ? "Saving…" : isAlreadySaved ? "Add another copy" : "Add to Crate"}
-          </button>
+          <div className="library-choices">
+            <button type="button" className="btn-primary" disabled={!canSave || saving}
+              onClick={() => handleSave(false)}>Add to Core</button>
+            <button type="button" className="btn-outline" disabled={!canSave || saving}
+              onClick={() => handleSave(true)}>Add to On Deck</button>
+          </div>
+          <small role="status" style={{ display: "block", textAlign: "center", marginTop: 8, color: "var(--ink-secondary)" }}>
+            {saving ? "Saving…" : "On Deck is for music you’re still getting to know."}
+          </small>
         </div>
       </div>
     </dialog>

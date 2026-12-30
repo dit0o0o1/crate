@@ -14,6 +14,7 @@ import {
   ClipboardPaste,
   Copy,
   Disc3,
+  Layers,
   Download,
   Heart,
   LayoutGrid,
@@ -32,7 +33,6 @@ import {
 import {
   blankDraft,
   draftFromSpotify,
-  formatCatalog,
   formatDuration,
   formatMonthYear,
 } from "@/lib/format";
@@ -58,7 +58,7 @@ import { AddToCrateModal } from "./AddToCrateModal";
 import { AlbumDetailView } from "./AlbumDetailView";
 import { ArtistCardModal, ShelfEditorModal, SongCardModal } from "./CardsModals";
 
-type TabId = "spotify" | "library" | "shelves" | "search" | "profile";
+type TabId = "spotify" | "library" | "deck" | "shelves" | "search" | "profile";
 type ThemeMode = "light" | "dark" | "system";
 type SortOption = "dateAdded" | "dateDiscovered" | "rating" | "artist" | "releaseYear" | "title";
 type SubView =
@@ -172,10 +172,21 @@ export function CrateApp() {
     songs: [],
     shelves: [],
   });
-  const library = loadingAuth && snapshot ? snapshot.archive : liveLibrary;
+  const archive = loadingAuth && snapshot ? snapshot.archive : liveLibrary;
   const [loadingLibrary, setLoadingLibrary] = useState(false);
 
   const [tab, setTab] = useState<TabId>("library");
+  const [moving, setMoving] = useState<string | null>(null);
+  const library = useMemo(() => {
+    if (tab !== "library" && tab !== "deck") return archive;
+    const belongs = (item: { onDeck?: boolean }) => Boolean(item.onDeck) === (tab === "deck");
+    return {
+      albums: archive.albums.filter(belongs),
+      artists: archive.artists.filter(belongs),
+      songs: archive.songs.filter(belongs),
+      shelves: archive.shelves,
+    };
+  }, [archive, tab]);
   const [subView, setSubView] = useState<SubView>({ type: "root" });
   const albumOrigin = useRef<{ view: SubView; top: number }>({ view: { type: "root" }, top: 0 });
   function openSavedAlbum(albumId: string) {
@@ -328,9 +339,9 @@ export function CrateApp() {
 
   useEffect(() => {
     if (!activeKey || loadingAuth) return;
-    const timer = window.setTimeout(() => void rememberArchive(activeKey, library), 150);
+    const timer = window.setTimeout(() => void rememberArchive(activeKey, archive), 150);
     return () => window.clearTimeout(timer);
-  }, [activeKey, library, loadingAuth]);
+  }, [activeKey, archive, loadingAuth]);
 
   useEffect(() => {
     const key = activeKey ?? snapshot?.id;
@@ -344,7 +355,7 @@ export function CrateApp() {
     }
     function offline() {
       if (!activeKey || loadingAuth) return;
-      setSnapshot({id:activeKey, archive:library, saved:Date.now()});
+      setSnapshot({id:activeKey, archive:archive, saved:Date.now()});
       setOpeningFailed(true);
       setLoadingAuth(true);
     }
@@ -360,7 +371,7 @@ export function CrateApp() {
       window.removeEventListener("pageshow", checkAccount);
       document.removeEventListener("visibilitychange", checkAccount);
     };
-  }, [loadingAuth, activeKey, snapshot, library]);
+  }, [loadingAuth, activeKey, snapshot, archive]);
 
   // Auto-refresh Spotify Now Playing whenever user switches back to Crate
   useEffect(() => {
@@ -608,7 +619,7 @@ export function CrateApp() {
           : s
       ),
     }));
-    showToast(`Saved “${created.title}” as Crate ${formatCatalog(created.catalogNumber)}`);
+    showToast(`Saved “${created.title}” to ${created.onDeck ? "On Deck" : "Core"}`);
   };
 
   // Serialize full track-list writes so rapid taps persist in the order made.
@@ -665,7 +676,7 @@ export function CrateApp() {
     if (!res.ok) throw new Error("Save failed");
     const created = (await res.json()) as ArtistItem;
     setLibrary((prev) => ({ ...prev, artists: [created, ...prev.artists] }));
-    showToast(`Saved artist ${created.name}`);
+    showToast(`Saved “${created.name}” to ${created.onDeck ? "On Deck" : "Core"}`);
   };
 
   const updateArtist = async (id: string, patch: Partial<ArtistItem>) => {
@@ -696,7 +707,7 @@ export function CrateApp() {
     if (!res.ok) throw new Error("Save failed");
     const created = (await res.json()) as SongItem;
     setLibrary((prev) => ({ ...prev, songs: [created, ...prev.songs] }));
-    showToast(`Saved “${created.title}”`);
+    showToast(`Saved “${created.title}” to ${created.onDeck ? "On Deck" : "Core"}`);
   };
 
   const updateSong = async (id: string, patch: Partial<SongItem>) => {
@@ -765,9 +776,43 @@ export function CrateApp() {
 
   // MARK: - Active Subview resolution
 
+  function moveButton(kind: "albums" | "artists" | "songs", item: AlbumItem | ArtistItem | SongItem) {
+    const onDeck = !item.onDeck;
+    const destination = onDeck ? "On Deck" : "Core";
+    return (
+      <button type="button" className="btn-outline" disabled={!!moving}
+        onClick={async () => {
+          setMoving(item.id);
+          try {
+            if (kind === "albums") await albumWrites.current.get(item.id);
+            const res = await fetch(`/api/${kind}/${item.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ onDeck }),
+            });
+            if (!res.ok) throw new Error();
+            setLibrary(prev => ({
+              ...prev,
+              [kind]: prev[kind].map(row => row.id === item.id ? { ...row, onDeck } : row),
+            }));
+            if (kind === "albums") backFromAlbum();
+            if (kind === "artists") setArtistModalName(null);
+            if (kind === "songs") setSongModalId(null);
+            showToast(`Moved to ${destination}`);
+          } catch {
+            showToast("Couldn’t move this item. Please try again.");
+          } finally {
+            setMoving(null);
+          }
+        }}>
+        <ArrowRight size={15} /> {moving === item.id ? "Moving…" : "Move to " + destination}
+      </button>
+    );
+  }
+
   const activeAlbum =
     subView.type === "album"
-      ? library.albums.find((a) => a.id === subView.albumId) ?? null
+      ? archive.albums.find((a) => a.id === subView.albumId) ?? null
       : null;
 
   const activeShelf =
@@ -776,7 +821,7 @@ export function CrateApp() {
       : null;
 
   const activeSongModal = songModalId
-    ? library.songs.find((s) => s.id === songModalId) ?? null
+    ? archive.songs.find((s) => s.id === songModalId) ?? null
     : null;
 
   const activeArtistEntry = artistModalName
@@ -904,7 +949,7 @@ export function CrateApp() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <h1 className="serif-display">Your Crate</h1>
+            <h1 className="serif-display">{tab === "deck" ? "On Deck" : "Core"}</h1>
             <button
               type="button"
               className="btn-icon-circle"
@@ -914,6 +959,9 @@ export function CrateApp() {
               <Plus size={18} />
             </button>
           </div>
+          {tab === "deck" && <p style={{ color: "var(--ink-secondary)", margin: 0, lineHeight: 1.45 }}>
+            Music you’re still getting to know. Open an item to move it to Core.
+          </p>}
         </div>
 
         {/* Now playing */}
@@ -1021,10 +1069,10 @@ export function CrateApp() {
         ) : isEmpty ? (
           <div className="screen-pad">
             <div className="paper-card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-              <SectionRuleHeader title="Start Your Collection" />
-              <h2 className="serif-title2">Only the records you truly love.</h2>
+              <SectionRuleHeader title={tab === "deck" ? "On Deck" : "Start Your Collection"} />
+              <h2 className="serif-title2">{tab === "deck" ? "What caught your ear?" : "Only the records you truly love."}</h2>
               <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--ink-secondary)", lineHeight: 1.5 }}>
-                Add music from Spotify or search for a favorite to start your collection.
+                {tab === "deck" ? "Find an album, artist, or song and choose Add to On Deck." : "Choose Add to Core for music you want to keep."}
               </p>
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
                 <button
@@ -1339,7 +1387,7 @@ export function CrateApp() {
             <ChevronLeft size={19} />
           </button>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span className="small-caps-label">Your Collection</span>
+            <span className="small-caps-label">{tab === "deck" ? "On Deck" : "Core"}</span>
             <span style={{ width: "26px", height: "9px", background: "var(--tape)", transform: "rotate(-2deg)", display: "inline-block" }} />
           </div>
           <h1 className="serif-display" style={{ marginTop: "4px" }}>All Albums</h1>
@@ -2119,7 +2167,7 @@ export function CrateApp() {
             type="button"
             className="btn-plain"
             onClick={async () => {
-              if (!window.confirm("Clear your entire Crate library? This permanently deletes your albums, artists, songs, and shelves.")) {
+              if (!window.confirm("Clear both Core and On Deck? This permanently deletes your albums, artists, songs, and shelves.")) {
                 return;
               }
               const result = await fetch("/api/library", { method: "DELETE" });
@@ -2153,6 +2201,7 @@ export function CrateApp() {
         <AlbumDetailView
           key={activeAlbum.id}
           album={activeAlbum}
+          moveButton={moveButton("albums", activeAlbum)}
           shelves={library.shelves}
           onBack={backFromAlbum}
           onOpenArtist={(name) => setArtistModalName(name)}
@@ -2194,7 +2243,7 @@ export function CrateApp() {
     if (activeShelf) {
       return renderShelfDetailView(activeShelf);
     }
-    if (tab === "library") return renderLibraryTab();
+    if (tab === "library" || tab === "deck") return renderLibraryTab();
     if (tab === "shelves") return renderShelvesTab();
     if (tab === "spotify") return <SpotifyBrowser linkButton={linkButton} linkBox={linkBox} play={playOnSpotify} cache={spotifyCache} library={library} busy={!!hydratingId} add={item => openSpotifyItemForAdd(item, "Spotify Library")} />;
     if (tab === "search") return renderSearchTab();
@@ -2214,7 +2263,8 @@ export function CrateApp() {
         <div className="tab-bar-inner">
           {(
             [
-              { id: "library", label: "Library", icon: Disc3 },
+              { id: "library", label: "Core", icon: Disc3 },
+              { id: "deck", label: "On Deck", icon: Layers },
               { id: "shelves", label: "Shelves", icon: BookOpen },
               { id: "spotify", label: "Spotify", icon: Radio },
               { id: "search", label: "Search", icon: Search },
@@ -2230,6 +2280,7 @@ export function CrateApp() {
                 const main = document.querySelector<HTMLElement>("main[data-swipe]");
                 if (main && tab !== id) backLayers.delete(main);
                 setSearchDetail(null);
+                if (tab !== id) setAlbumSelection([]);
                 setTab(id);
                 setSubView({ type: "root" });
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2247,9 +2298,9 @@ export function CrateApp() {
         <AddToCrateModal
           draft={addDraft}
           shelves={library.shelves}
-          existingAlbums={library.albums}
-          existingArtists={library.artists}
-          existingSongs={library.songs}
+          existingAlbums={archive.albums}
+          existingArtists={archive.artists}
+          existingSongs={archive.songs}
           allTags={allTags}
           onClose={() => setAddDraft(null)}
           onCreateShelf={(name) => createShelf(name)}
@@ -2263,6 +2314,7 @@ export function CrateApp() {
         <ArtistCardModal onPlay={playOnSpotify}
           artistName={artistModalName}
           artistEntry={activeArtistEntry}
+          moveButton={activeArtistEntry && moveButton("artists", activeArtistEntry)}
           albums={library.albums}
           songs={library.songs}
           onClose={() => setArtistModalName(null)}
@@ -2280,6 +2332,7 @@ export function CrateApp() {
       {activeSongModal && (
         <SongCardModal
           song={activeSongModal}
+          moveButton={moveButton("songs", activeSongModal)}
           onClose={() => setSongModalId(null)}
           onBrowseTag={browseTag}
           onUpdateSong={updateSong}
@@ -2616,8 +2669,8 @@ function SpotifyRows({ detail, returnToSearch, header, parentName, play, cache, 
   const [loading, setLoading] = useState(!initial);
   const [error, fail] = useState(0);
   const [addError, setAddError] = useState(false);
-  const saved = useMemo(() => new Set([...library.albums, ...library.artists, ...library.songs]
-    .map(x => x.spotifyID).filter(Boolean)), [library]);
+  const saved = useMemo(() => new Map([...library.albums, ...library.artists, ...library.songs]
+    .map(x => [x.spotifyID, x.onDeck ? "On Deck" : "Core"] as const)), [library]);
   useEffect(() => {
     if (request.skip) return;
     const controller = new AbortController();
@@ -2666,7 +2719,7 @@ function SpotifyRows({ detail, returnToSearch, header, parentName, play, cache, 
     return browseMusic(rows, query, sort, reversed);
   }, [query, sort, page, kind, reversed]);
   function action(item: SpotifyCatalogItem) {
-    return saved.has(item.id) ? <small className="sp-saved">✓ In Crate</small> :
+    return saved.has(item.id) ? <small className="sp-saved">✓ {saved.get(item.id)}</small> :
       <button className="btn-outline" disabled={busy} aria-label={"Add " + item.title + " to Crate"}
         onClick={() => { setAddError(false); add(item).catch(() => setAddError(true)); }}>+ Add</button>;
   }

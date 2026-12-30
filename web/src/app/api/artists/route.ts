@@ -18,6 +18,7 @@ export async function POST(request: NextRequest) {
     rating?: number;
     notes?: string;
     tags?: string[];
+    onDeck?: boolean;
     discoveredAt?: string | null;
   };
 
@@ -47,6 +48,7 @@ export async function POST(request: NextRequest) {
     rating: Math.min(5, Math.max(0, Math.round(Number(body.rating) || 0))),
     notes: (body.notes || "").trim(),
     tags: normalizeTags(body.tags || []),
+    onDeck: body.onDeck === true,
     discoveredAt: body.discoveredAt || null,
     addedAt: now,
     updatedAt: now,
