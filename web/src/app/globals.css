@@ -729,3 +729,21 @@ dialog.add-dialog {
   .sp-track { gap: 6px; }
   .sp-track > span { font-size: 16px; }
 }
+
+dialog.clear-library {
+  width: min(400px, 92vw);
+  max-height: 88dvh;
+  margin: auto;
+  padding: 8px 20px 22px;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.clear-library::backdrop { background: rgba(16,13,10,.62); }
+html:has(dialog.clear-library[open]), body:has(dialog.clear-library[open]) { overflow: hidden; }

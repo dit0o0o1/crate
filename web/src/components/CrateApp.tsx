@@ -36,6 +36,7 @@ import {
   formatDuration,
   formatMonthYear,
 } from "@/lib/format";
+import { CLEAR_LIBRARY_PHRASE } from "@/lib/types";
 import type {
   AddItemDraft,
   AlbumItem,
@@ -147,6 +148,84 @@ function TagRow({ tags, selected, onChange, home = false, onBrowse }: {
       </div>
       {selected.length > 1 && <small className={home ? "screen-pad" : undefined}>Matches any selected tag</small>}
     </section>
+  );
+}
+
+function ClearLibrary({ archive, user, onCleared }: {
+  archive: LibraryPayload;
+  user: SessionUser;
+  onCleared: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [phrase, setPhrase] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const count = archive.albums.length + archive.artists.length + archive.songs.length + archive.shelves.length;
+  const ready = phrase === CLEAR_LIBRARY_PHRASE && !busy && count > 0;
+
+  async function clear() {
+    if (!ready) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await fetch("/api/library", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: phrase, userId: user.userId }),
+      });
+      if (!result.ok) throw new Error();
+      dialog.current?.close();
+      onCleared();
+    } catch {
+      setPhrase("");
+      setError("Couldn’t confirm deletion. Refresh Crate to check your library.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="btn-plain" aria-haspopup="dialog"
+        disabled={!count || busy}
+        onClick={() => {
+          setPhrase("");
+          setError("");
+          dialog.current?.showModal();
+        }}
+        style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: 14,
+          color: "var(--ink-secondary)", fontSize: "0.9rem", opacity: count ? 1 : 0.5 }}>
+        <Trash2 size={16} /> Delete entire library…
+      </button>
+      <dialog ref={dialog} className="clear-library" aria-labelledby="clear-heading"
+        aria-describedby="clear-warning" onCancel={e => { if (busy) e.preventDefault(); }}
+        onClose={() => setPhrase("")}>
+        <button type="button" className="btn-plain" disabled={busy}
+          style={{ color: "var(--accent)", minHeight: 44 }} onClick={() => dialog.current?.close()}>
+          Cancel
+        </button>
+        <h2 className="serif-title2" id="clear-heading">Delete both libraries?</h2>
+        <p id="clear-warning">This permanently deletes everything in Core and On Deck for <strong>{user.displayName || user.userId}</strong>, including notes, ratings, tags and shelves. You can’t undo this.</p>
+        <div className="paper-card" style={{ padding: 12, lineHeight: 1.7 }}>
+          Albums · {archive.albums.length} · Artists · {archive.artists.length}<br />
+          Songs · {archive.songs.length} · Shelves · {archive.shelves.length}
+        </div>
+        <a href="/api/library/export" download="Crate-Library.json"
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--accent)", paddingBlock: 18 }}>
+          <Download size={16} /> Export a copy first
+        </a>
+        <label htmlFor="clear-confirm">Type <strong>{CLEAR_LIBRARY_PHRASE}</strong> to confirm</label>
+        <input className="crate-input" id="clear-confirm" value={phrase} disabled={busy}
+          autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck={false}
+          style={{ marginBlock: 12, fontSize: 16 }} onChange={e => setPhrase(e.target.value)} />
+        {error && <p role="alert">{error}</p>}
+        <button type="button" className="btn-primary" disabled={!ready} onClick={clear}
+          style={{ width: "100%", minHeight: 46, background: ready ? "#ad2525" : "var(--rule)",
+            color: ready ? "#fff" : "var(--ink-secondary)" }}>
+          {busy ? "Deleting…" : "Delete both libraries forever"}
+        </button>
+      </dialog>
+    </>
   );
 }
 
@@ -2163,32 +2242,14 @@ export function CrateApp() {
             <ChevronRight size={15} color="var(--ink-tertiary)" />
           </a>
 
-          <button
-            type="button"
-            className="btn-plain"
-            onClick={async () => {
-              if (!window.confirm("Clear both Core and On Deck? This permanently deletes your albums, artists, songs, and shelves.")) {
-                return;
-              }
-              const result = await fetch("/api/library", { method: "DELETE" });
-              if (!result.ok) { showToast("Couldn’t clear library"); return; }
-              await forgetArchive();
+          {me?.user && (
+            <ClearLibrary key={me.user.userId} archive={archive} user={me.user} onCleared={() => {
+              setSnapshot(undefined);
               setLibrary({ albums: [], artists: [], songs: [], shelves: [] });
-              showToast("Cleared library");
-            }}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              padding: "14px",
-              color: "var(--accent)",
-              fontSize: "0.9rem",
-              fontWeight: 500,
-            }}
-          >
-            <Trash2 size={16} /> Clear Entire Library
-          </button>
+              void forgetArchive();
+              showToast("Cleared Core and On Deck");
+            }} />
+          )}
         </div>
       </div>
     </div>

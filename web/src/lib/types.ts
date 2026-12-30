@@ -1,3 +1,5 @@
+export const CLEAR_LIBRARY_PHRASE = "DELETE MY CRATE";
+
 export type CrateItemKind = "album" | "artist" | "song";
 
 export interface TrackItem {
