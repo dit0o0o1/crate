@@ -91,12 +91,13 @@ export function CrateApp() {
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("authError")
   );
 
-  const [library, setLibrary] = useState<LibraryPayload>({
+  const [liveLibrary, setLibrary] = useState<LibraryPayload>({
     albums: [],
     artists: [],
     songs: [],
     shelves: [],
   });
+  const library = loadingAuth && snapshot ? snapshot.archive : liveLibrary;
   const [loadingLibrary, setLoadingLibrary] = useState(false);
 
   const [tab, setTab] = useState<TabId>("library");
@@ -221,6 +222,7 @@ export function CrateApp() {
         const { archive, cacheKey, ...session } = await res.json() as MeResponse & { archive?: LibraryPayload; cacheKey?: string };
         if (controller.signal.aborted) return;
         if (session.authenticated && !archive) throw new Error("Missing archive");
+        if (session.authenticated) setRefreshingNow(true);
         finished = true;
         setSnapshot(undefined);
         if (archive) {
@@ -627,10 +629,10 @@ export function CrateApp() {
 
   // MARK: - Loading / Auth Gate
 
-  if (loadingAuth && snapshot) return <ArchiveReader {...snapshot} failed={openingFailed}
+  if (loadingAuth && snapshot && openingFailed) return <ArchiveReader {...snapshot} failed={openingFailed}
     retry={() => { setOpeningFailed(false); retryOpening(n => n+1); }} />;
 
-  if (loadingAuth) {
+  if (loadingAuth && openingFailed) {
     return (
       <div className="crate-shell">
         <div
@@ -638,19 +640,19 @@ export function CrateApp() {
           style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px" }}
         >
           <div className="serif-title" style={{ letterSpacing: "0.14em" }}>CRATE</div>
-          {openingFailed ? <>
+          <>
             <span role="alert">Couldn’t open your archive.</span>
             <button className="btn-outline" onClick={() => {
               setOpeningFailed(false);
               retryOpening(n => n + 1);
             }}>Try again</button>
-          </> : <div role="status" style={{ fontSize: "0.85rem", color: "var(--ink-secondary)" }}>Opening your archive…</div>}
+          </>
         </div>
       </div>
     );
   }
 
-  if (!me?.authenticated) {
+  if (!loadingAuth && !me?.authenticated) {
     return (
       <WelcomeSignInScreen
         me={me}
@@ -748,7 +750,7 @@ export function CrateApp() {
         {/* Editorial Header */}
         <div className="screen-pad" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "0.82rem", color: "var(--ink-secondary)" }}>{todayString}</span>
+            <span suppressHydrationWarning style={{ fontSize: "0.82rem", color: "var(--ink-secondary)" }}>{todayString}</span>
             <span style={{ display: "inline-flex", alignItems: "center" }}>
               <span style={{ width: "32px", height: "1px", background: "var(--accent)", opacity: 0.45 }} />
               <span style={{ width: "4px", height: "4px", borderRadius: "999px", background: "var(--accent)", opacity: 0.65 }} />
@@ -781,7 +783,12 @@ export function CrateApp() {
 
         {/* Live Spotify Now Playing + Paste Link */}
         <div className="screen-pad" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          {nowPlaying ? (
+          {!nowPlaying && (loadingAuth || refreshingNow) ? (
+            <div className="paper-card" style={{ minHeight: 70, display: "flex", alignItems: "center", gap: 12, padding: "10px 12px" }} aria-hidden="true">
+              <div style={{ width: 48, height: 48, borderRadius: 5, background: "var(--paper-sunken)" }} />
+              <div style={{ width: "45%", height: 10, borderRadius: 5, background: "var(--paper-sunken)" }} />
+            </div>
+          ) : nowPlaying ? (
             <div
               className="paper-card"
               style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 12px" }}
@@ -913,7 +920,11 @@ export function CrateApp() {
         </div>
 
         {/* Welcome Empty State or Curated Shelves */}
-        {loadingLibrary ? (
+        {loadingAuth && !snapshot ? (
+          <div className="shelf-scroll" role="status" aria-label="Loading library">
+            {[0, 1, 2].map(n => <div key={n} style={{flex:"0 0 132px", height:132, borderRadius:5, background:"var(--paper-sunken)"}} />)}
+          </div>
+        ) : loadingLibrary ? (
           <div className="screen-pad" style={{ color: "var(--ink-secondary)", fontSize: "0.9rem" }}>
             Loading your Crate…
           </div>
@@ -1978,13 +1989,13 @@ export function CrateApp() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
               <ArtistPortrait
-                name={me.user?.displayName || "S"}
-                imageURL={me.user?.avatarUrl}
-                seed={me.user?.userId || "user"}
+                name={me?.user?.displayName || "S"}
+                imageURL={me?.user?.avatarUrl}
+                seed={me?.user?.userId || "user"}
                 size={40}
               />
               <div>
-                <div className="serif-tile">{me.user?.displayName}</div>
+                <div className="serif-tile">{me?.user?.displayName}</div>
                 <div style={{ fontSize: "0.75rem", color: "var(--ink-secondary)" }}>
                   Synced privately to MongoDB Atlas
                 </div>
@@ -2145,7 +2156,7 @@ export function CrateApp() {
     : null;
 
   return (
-    <div className="crate-shell">
+    <div className="crate-shell" inert={loadingAuth} aria-busy={loadingAuth}>
       <main className="crate-container">{mainBody}</main>
 
       {/* Bottom Tab Bar */}
