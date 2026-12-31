@@ -38,6 +38,7 @@ import {
 } from "@/lib/format";
 import { CLEAR_LIBRARY_PHRASE } from "@/lib/types";
 import type {
+  ArtistSaveResult,
   AddItemDraft,
   AlbumItem,
   ArtistItem,
@@ -70,6 +71,7 @@ type SubView =
   | { type: "shelf"; shelfId: string };
 
 interface MeResponse {
+  autoSaveArtists?: boolean;
   authenticated: boolean;
   user: SessionUser | null;
   configured: { mongo: boolean; spotify: boolean };
@@ -232,6 +234,8 @@ function ClearLibrary({ archive, user, onCleared }: {
 }
 
 export function CrateApp() {
+  const [artistTip, setArtistTip] = useState(false);
+  const [savingPreference, setSavingPreference] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = typeof window !== "undefined" && window.localStorage.getItem("crate.theme");
     return saved === "dark" || saved === "system" ? saved : "light";
@@ -672,6 +676,35 @@ export function CrateApp() {
     await updateShelf(shelf.id, { albumIds: nextIds });
   };
 
+  async function changeAutoSave(enabled: boolean) {
+    if (savingPreference) return;
+    setSavingPreference(true);
+    try {
+      const res = await fetch("/api/me", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoSaveArtists: enabled }),
+      });
+      if (!res.ok) throw new Error();
+      setMe(prev => prev && { ...prev, autoSaveArtists: enabled });
+    } catch {
+      showToast("Couldn’t save your setting. Try again.");
+    } finally {
+      setSavingPreference(false);
+    }
+  }
+
+  function musicSaved(created: AlbumItem | SongItem, result?: ArtistSaveResult) {
+    const added = result?.addedArtists;
+    if (added?.length) setLibrary(prev => ({ ...prev, artists: [...added, ...prev.artists] }));
+    if (result?.showArtistTip) {
+      setArtistTip(true);
+      return;
+    }
+    const destination = created.onDeck ? "On Deck" : "Core";
+    showToast(result?.artistSaveFailed ? "Music saved. Couldn’t complete the artist step."
+      : `Saved “${created.title}” to ${destination}${added?.length ? " with " + added.length + (added.length === 1 ? " artist" : " artists") : ""}`);
+  }
+
   const saveAlbum = async (payload: Parameters<React.ComponentProps<typeof AddToCrateModal>["onSaveAlbum"]>[0]) => {
     const res = await fetch("/api/albums", {
       method: "POST",
@@ -679,7 +712,7 @@ export function CrateApp() {
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error("Album save failed");
-    const created = (await res.json()) as AlbumItem;
+    const { artistResult, ...created } = (await res.json()) as AlbumItem & { artistResult?: ArtistSaveResult };
     setLibrary((prev) => ({
       ...prev,
       albums: [created, ...prev.albums],
@@ -689,7 +722,7 @@ export function CrateApp() {
           : s
       ),
     }));
-    showToast(`Saved “${created.title}” to ${created.onDeck ? "On Deck" : "Core"}`);
+    musicSaved(created, artistResult);
   };
 
   // Serialize full track-list writes so rapid taps persist in the order made.
@@ -775,9 +808,9 @@ export function CrateApp() {
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error("Save failed");
-    const created = (await res.json()) as SongItem;
+    const { artistResult, ...created } = (await res.json()) as SongItem & { artistResult?: ArtistSaveResult };
     setLibrary((prev) => ({ ...prev, songs: [created, ...prev.songs] }));
-    showToast(`Saved “${created.title}” to ${created.onDeck ? "On Deck" : "Core"}`);
+    musicSaved(created, artistResult);
   };
 
   const updateSong = async (id: string, patch: Partial<SongItem>) => {
@@ -2112,6 +2145,22 @@ export function CrateApp() {
         </div>
       </div>
 
+      <section style={{ display: "grid", gap: 10 }}>
+        <SectionRuleHeader title="Library settings" />
+        <label className="paper-card" style={{ display: "flex", alignItems: "center", gap: 16, padding: 16 }}>
+          <span style={{ flex: 1 }}>
+            <strong>Automatically save artists</strong>
+            <span style={{ display: "block", marginTop: 5, color: "var(--ink-secondary)", fontSize: "0.85rem", lineHeight: 1.5 }}>
+              When you add an album or song, save its artists to the same library. Applies to future saves only.
+            </span>
+          </span>
+          <input type="checkbox" role="switch" aria-label="Automatically save artists"
+            style={{ width: 24, height: 24, accentColor: "var(--accent)" }}
+            checked={!!me?.autoSaveArtists} disabled={savingPreference}
+            onChange={e => changeAutoSave(e.target.checked)} />
+        </label>
+      </section>
+
       {/* Appearance */}
       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
         <SectionRuleHeader title="Appearance" />
@@ -2344,6 +2393,17 @@ export function CrateApp() {
           ))}
         </div>
       </nav>
+
+      {artistTip && !addDraft && (
+        <dialog className="clear-library" aria-labelledby="artist-tip-title"
+          ref={node => { if (node && !node.open) node.showModal(); }}
+          onClose={() => setArtistTip(false)}>
+          <h2 id="artist-tip-title" className="serif-title2" style={{ marginTop: 16 }}>Saved to your library</h2>
+          <p>Adding an album or song won’t automatically save its artists. You can turn this on in <strong>Profile → Library settings</strong>.</p>
+          <button type="button" className="btn-primary" style={{ width: "100%", minHeight: 44 }}
+            onClick={() => setArtistTip(false)}>Got it</button>
+        </dialog>
+      )}
 
       {/* Modals */}
       {addDraft && (

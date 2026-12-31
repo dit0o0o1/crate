@@ -38,6 +38,7 @@ export function AddToCrateModal({
   onSaveAlbum: (payload: {
     title: string;
     artistName: string;
+    credits?: AddItemDraft["credits"];
     releaseYear: number;
     artworkURL?: string | null;
     artworkSeed: string;
@@ -66,6 +67,7 @@ export function AddToCrateModal({
   onSaveSong: (payload: {
     title: string;
     artistName: string;
+    credits?: AddItemDraft["credits"];
     albumTitle: string;
     releaseYear: number;
     durationSeconds: number;
@@ -205,6 +207,7 @@ export function AddToCrateModal({
         await onSaveAlbum({
           title: primaryTitle,
           artistName,
+          credits: artistName === draft.artistName ? draft.credits : undefined,
           releaseYear: year,
           artworkURL: draft.artworkURL,
           artworkSeed: draft.artworkSeed,
@@ -235,6 +238,7 @@ export function AddToCrateModal({
         await onSaveSong({
           title: primaryTitle,
           artistName,
+          credits: artistName === draft.artistName ? draft.credits : undefined,
           albumTitle,
           releaseYear: year,
           durationSeconds: draft.durationSeconds,

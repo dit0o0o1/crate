@@ -83,6 +83,7 @@ export function draftFromSpotify(item: SpotifyCatalogItem, sourceLabel: string):
     initialKind: item.kind,
     albumTitle: item.kind === "album" ? item.title : item.albumTitle,
     artistName: item.artistName,
+    credits: item.credits,
     songTitle: item.kind === "song" ? item.title : "",
     releaseYear: item.releaseYear,
     durationSeconds: item.durationSeconds,

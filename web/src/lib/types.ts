@@ -98,7 +98,15 @@ export interface SpotifyTrackStub {
   durationSeconds: number;
 }
 
+export type ArtistCredit = { name: string; id?: string | null };
+export type ArtistSaveResult = {
+  showArtistTip?: boolean;
+  addedArtists?: ArtistItem[];
+  artistSaveFailed?: boolean;
+};
+
 export interface SpotifyCatalogItem {
+  credits?: ArtistCredit[];
   releaseDate?: string;
   id: string;
   kind: CrateItemKind;
@@ -116,6 +124,7 @@ export interface SpotifyCatalogItem {
 }
 
 export interface AddItemDraft {
+  credits?: ArtistCredit[];
   sourceLabel: string;
   initialKind: CrateItemKind;
   albumTitle: string;

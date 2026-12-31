@@ -1,3 +1,5 @@
+import { afterMusicSave } from "@/lib/artistSaving";
+import type { ArtistCredit } from "@/lib/types";
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
@@ -11,6 +13,7 @@ export async function POST(request: NextRequest) {
   const body = (await request.json()) as {
     title?: string;
     artistName?: string;
+    credits?: ArtistCredit[];
     releaseYear?: number;
     artworkURL?: string | null;
     artworkSeed?: string;
@@ -80,5 +83,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json(album, { status: 201 });
+  const artistResult = await afterMusicSave(db, user.userId, album.artistName, !!album.onDeck, body.credits);
+  return NextResponse.json({ ...album, artistResult }, { status: 201 });
 }
