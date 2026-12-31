@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalSheet } from "./ModalSheet";
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -28,44 +29,6 @@ import {
   TapeTag,
   VinylSleeve,
 } from "./EditorialUI";
-
-function AlbumSheet({ label, close, children }: {
-  label: string;
-  close: () => void;
-  children: React.ReactNode;
-}) {
-  const dialog = React.useRef<HTMLDialogElement>(null);
-  const pressedBackdrop = React.useRef(false);
-  React.useLayoutEffect(() => {
-    const panel = dialog.current!;
-    const top = window.scrollY;
-    const body = document.body;
-    const saved = { position: body.style.position, top: body.style.top, width: body.style.width };
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
-    Object.assign(body.style, { position: "fixed", top: "-" + top + "px", width: "100%" });
-    panel.showModal();
-    return () => {
-      panel.close();
-      Object.assign(body.style, saved);
-      root.style.overflow = overflow;
-      window.scrollTo({ top, behavior: "instant" });
-    };
-  }, []);
-
-  return (
-    <dialog ref={dialog} aria-label={label} className="sheet-backdrop add-dialog" style={{ overflow: "hidden" }}
-      onCancel={e => { e.preventDefault(); close(); }}
-      onPointerDown={e => { pressedBackdrop.current = e.target === e.currentTarget; }}
-      onClick={e => {
-        if (pressedBackdrop.current && e.target === e.currentTarget) close();
-        pressedBackdrop.current = false;
-      }}>
-      {children}
-    </dialog>
-  );
-}
 
 function ShelfHeader({ title, close }: { title: string; close: () => void }) {
   const drag = React.useRef<{
@@ -687,7 +650,7 @@ export function AlbumDetailView({
       </div>
 
       {field && (
-        <AlbumSheet label={field === "date" ? "Discovery date" : "Why I love it"}
+        <ModalSheet label={field === "date" ? "Discovery date" : "Why I love it"}
           close={() => { if (!savingField) setField(null); }}>
           <div className="sheet-panel">
             <div className="sheet-grab" />
@@ -717,12 +680,12 @@ export function AlbumDetailView({
               )}
             </div>
           </div>
-        </AlbumSheet>
+        </ModalSheet>
       )}
 
       {/* Manage Shelves Sheet */}
       {showShelfSheet && createPortal(
-        <AlbumSheet label="Add to shelf" close={() => setShowShelfSheet(false)}>
+        <ModalSheet label="Add to shelf" close={() => setShowShelfSheet(false)}>
           <div className="sheet-panel" style={{ height: "min(68dvh, 540px)", maxHeight: "90dvh" }}>
             <ShelfHeader title={album.title} close={() => setShowShelfSheet(false)} />
             <div className="sheet-scroll" style={{ flex: "1 1 0", minHeight: 0, overflowY: "auto" }}>
@@ -786,13 +749,13 @@ export function AlbumDetailView({
                 </button>
             </form>
           </div>
-        </AlbumSheet>,
+        </ModalSheet>,
         document.body
       )}
 
       {/* Edit Album Sheet */}
       {showEditSheet && (
-        <AlbumSheet label="Edit Album" close={() => setShowEditSheet(false)}>
+        <ModalSheet label="Edit Album" close={() => setShowEditSheet(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" />
             <div style={{ padding: "8px 20px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -862,7 +825,7 @@ export function AlbumDetailView({
               <DiscoveryField value={editDiscovered} onChange={setEditDiscovered} />
             </div>
           </div>
-        </AlbumSheet>
+        </ModalSheet>
       )}
     </div>
   );

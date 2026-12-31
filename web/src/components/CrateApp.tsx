@@ -509,32 +509,21 @@ export function CrateApp() {
   }, [library]);
   const searchTags = tagSelection.filter(tag => allTags.includes(tag));
   const [artistFilter, setArtistFilter] = useState("");
-  const artistEntries = useMemo(() => new Map(library.artists.map(a => [a.name.trim().toLowerCase(), a] as const)), [library.artists]);
-  const artistNames = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const name of [
-      ...library.songs.map((song) => song.artistName),
-      ...library.albums.map((album) => album.artistName),
-      ...library.artists.map((artist) => artist.name),
-    ]) {
-      if (name.trim()) names.set(name.trim().toLowerCase(), name.trim());
+  const artistEntries = useMemo(() => {
+    const entries = new Map<string, ArtistItem>();
+    for (const artist of library.artists) {
+      const key = artist.name.trim().toLowerCase();
+      if (!key) continue;
+      const previous = entries.get(key);
+      if (!previous || artist.addedAt > previous.addedAt) entries.set(key, artist);
     }
-    return [...names.values()].sort((a, b) => a.localeCompare(b));
-  }, [library]);
-  const recentArtists = useMemo(() => {
-    const latest = new Map<string, string>();
-    for (const item of [...library.albums, ...library.songs]) {
-      const key = item.artistName.trim().toLowerCase();
-      if (item.addedAt > (latest.get(key) || "")) latest.set(key, item.addedAt);
-    }
-    const date = (name: string) => {
-      const key = name.toLowerCase();
-      return artistEntries.get(key)?.addedAt || latest.get(key) || "";
-    };
-    return [...artistNames].sort((a,b) =>
-      Number(artistEntries.has(b.toLowerCase())) - Number(artistEntries.has(a.toLowerCase())) ||
-      date(b).localeCompare(date(a))).slice(0,12);
-  }, [artistEntries, artistNames, library.albums, library.songs]);
+    return entries;
+  }, [library.artists]);
+  const artistNames = useMemo(() => [...artistEntries.values()]
+    .map(artist => artist.name.trim()).sort((a, b) => a.localeCompare(b)), [artistEntries]);
+  const recentArtists = useMemo(() => [...artistEntries.values()]
+    .sort((a, b) => b.addedAt.localeCompare(a.addedAt))
+    .slice(0, 12).map(artist => artist.name.trim()), [artistEntries]);
 
   const favoriteTrackCount = useMemo(() => {
     const albumFavs = library.albums.reduce(
@@ -906,7 +895,7 @@ export function CrateApp() {
     : null;
 
   const activeArtistEntry = artistModalName
-    ? library.artists.find((a) => a.name.toLowerCase() === artistModalName.toLowerCase())
+    ? artistEntries.get(artistModalName.trim().toLowerCase())
     : undefined;
 
   const todayString = new Date().toLocaleDateString("en-US", {
