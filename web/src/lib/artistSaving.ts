@@ -29,7 +29,7 @@ export async function afterMusicSave(db: Db, userId: string, artistName: string,
         artworkSeed: spotifyID || name, rating: 0, tags: [], notes: "",
         discoveredAt: null, addedAt: now, updatedAt: now,
       };
-      const byName = { name: new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\      const result = await artists.updateOne({") + "$", "i") };
+      const byName = { name: new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") };
       const result = await artists.updateOne({
         userId, onDeck: onDeck ? true : { $ne: true },
         $or: spotifyID ? [{ spotifyID }, byName] : [byName],
